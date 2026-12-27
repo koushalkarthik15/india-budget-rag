@@ -38,9 +38,11 @@ budget-scraper = "scraper.cli:main"
 include = ["scraper*", "acquisition*", "budget_intelligence*", "evaluation*"]
 
 [tool.setuptools.package-data]
+evaluation = ["retrieval_challenge.csv"]
 acquisition = ["recovery.csv"]
 scraper = ["finance.sql"]
 
 [project.optional-dependencies]
+gemini = ["python-dotenv>=1,<2"]
 ocr = ["tesserocr==2.13.0", "numpy>=1.26,<3"]
 test = ["pytest>=8,<10"]

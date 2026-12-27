@@ -20,12 +20,13 @@ def metrics(ranks):
     }
 
 
-def evaluate(index, questions):
+def evaluate(index, questions, scorer=None):
+    score = scorer or index.scores
     details = []
     for q in questions:
         text = q["question"]
         scope = plan(text)
-        scores = index.scores(text) if scope.route == "retrieve" else {}
+        scores = score(text) if scope.route == "retrieve" else {}
         control = index.candidates(scope)
         hits = index.candidates(scope, scores)
         route = "abstain" if scope.route == "retrieve" and not hits else scope.route
@@ -36,7 +37,7 @@ def evaluate(index, questions):
             if any(target[k] != q[k] for k in ("state", "sector", "document_fy", "role")):
                 raise ValueError("Question citation mismatch")
             if not scores:
-                scores = index.scores(text)  # Diagnostic only, independent of routing.
+                scores = score(text)  # Diagnostic only, independent of routing.
             global_keys = sorted((k for k in scores if scores[k] > 0), key=lambda k: (-scores[k], k))
             record.update(expected_alias=q["alias"],
                           global_rank=rank(global_keys, target["canonical_alias"]),

@@ -107,6 +107,7 @@ class LexicalIndex:
     def __init__(self, entries, passages):
         self.rows = {r["alias"]: r for r in passages}
         self.keys = [e["alias"] for e in entries]
+        self.texts = tuple(e["text"] for e in entries)
         aliases = [a for e in entries for a in e["citations"]]
         if (len(self.rows) != len(passages) or sorted(aliases) != sorted(self.rows)
                 or len(set(self.keys)) != len(entries)):
@@ -119,7 +120,7 @@ class LexicalIndex:
                 if (row["canonical_alias"] != entry["alias"] or row["numeric_use"] is not False
                         or row["achievement_use"] is not False or not row["url"] or row["physical_page"] < 1):
                     raise ValueError(f"Invalid narrative citation: {alias}")
-        self.model = BM25Okapi([tokens(e["text"]) for e in entries], k1=1.2, b=0.75)
+        self.model = BM25Okapi([tokens(text) for text in self.texts], k1=1.2, b=0.75)
 
     def scores(self, question):
         return dict(zip(self.keys, self.model.get_scores(tokens(question)), strict=True))

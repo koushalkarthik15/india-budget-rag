@@ -1,0 +1,146 @@
+"""Offline, citation-bound answers. Reject unfamiliar topics before presenting a passage."""
+import argparse
+import json
+import re
+
+from . import analytics
+from .retrieval import CONTRACT, LexicalIndex, normalize, plan, tokens
+
+REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+SCOPE_WORDS = set("""health education agriculture school government document speech budget
+    policy objective strategy goal priority priorities description audit guidance programme
+    demand listing page physical subhead listed list nhm""".split())
+QUESTION_WORDS = set("""describe described explain explanation highlight appear appeared
+    propose proposed suggest suggested say said discuss stated state include included
+    regarding mention mentioned intended use meant does want could would help get advice be
+    according provide approach change whose designed unknown missing information there
+    financial support link between""".split())
+# General vocabulary bridges only. Each substitute must occur in the scoped evidence.
+RELATED = {
+    "farming": {"farmer", "agriculture"}, "farmer": {"farm", "farming"},
+    "clothing": {"uniform"}, "supplies": {"textbook", "notebook"},
+    "community": {"section"}, "communities": {"section"},
+    "reduce": {"reduction"}, "aim": {"reduction"}, "measure": {"rate"},
+    "subsidised": {"subsidy"}, "machine": {"machinery"}, "buy": {"procure"},
+    "capacity": {"capacities"}, "building": {"scale", "buildings"},
+    "training": {"course"}, "location": {"established"}, "named": {"known"},
+    "language": {"medium"}, "introduced": {"introduce"}, "protect": {"security"},
+    "infrastructure": {"facilities", "building"}, "improvement": {"repair"},
+    "body": {"authority"}, "fall": {"decrease"},
+}
+
+
+def supported(question, row):
+    """Conservative vocabulary check, never a proof of entailment."""
+    text = normalize(question)
+    if re.search(r"\b(how many|how much|when|why did .*achieve|cost|paid|rupees|percent|"
+                 r"million|lakh|beneficiaries|causal|effect|success|completed|current|today)\b|[\u20b9%]", text):
+        return False
+    if row["listing_only"] and not re.match(r"(?:what|which)\b", text):
+        return False
+    if re.search(r"\b(?:why|reason|explain)\b", text) and row["listing_only"]:
+        return False
+    if text.startswith("why ") and row["role"] != "audit" and "because" not in row["text"].lower():
+        return False
+    text = re.sub(r"\b20\d\d[-\u2013/]\d\d\b", "", text)
+    for page in re.findall(r"\bphysical page (\d+)\b", text):
+        if int(page) != row["physical_page"]:
+            return False
+    text = re.sub(r"\bphysical page \d+\b", "", text)
+    evidence = set(tokens(" ".join([*row["context"], row["text"]])))
+    terms = set(tokens(text)) - QUESTION_WORDS - SCOPE_WORDS
+    if any(t.isdigit() for t in terms) and not row["listing_only"]:
+        return False
+    return bool(terms) and all(t in evidence or RELATED.get(t, set()) & evidence for t in terms)
+
+
+def abstain(reason):
+    return dict(route="abstain", answer=reason, citations=[])
+
+
+def structured(question, route):
+    try:
+        row = analytics.answer(question)
+    except ValueError:
+        return abstain("Unable to verify this exact scope, stage or observation period.")
+    if route == "sql":
+        group = {"education_group": "education including sports, art and culture",
+                 "health_family": "health and family welfare",
+                 "agriculture_allied": "agriculture and allied activities"}[row["sector"]]
+        statement = (f"{row['state']} FY {row['fy']} {group} ({row['stage']}, excluding loans) "
+                     f"was INR {row['crore']} crore.")
+    else:
+        statement = (f"{row['state']} {row['metric'].replace('_', ' ')} in {row['period_type']} "
+                     f"year {row['period']} was {row['value']} {row['unit'].replace('_', ' ')}. "
+                     "Official achievement is unknown.")
+    return dict(route=route, answer=statement, citations=row["citations"])
+
+
+class Assistant:
+    def __init__(self, method="semantic", *, gemini=False):
+        self.gemini = gemini
+        self.method = method
+        self.index = None
+        self.dense = None
+
+    def search(self, question, scope):
+        if self.index is None:
+            lock = json.loads((CONTRACT / "freeze.json").read_text(encoding="utf-8"))
+            self.index = LexicalIndex.frozen(lock)
+        if self.method == "bm25":
+            scores = self.index.scores(question)
+        else:
+            from .semantic import SemanticIndex, local_encoder
+            if self.dense is None:
+                encoder, _ = local_encoder(REVISION)
+                self.dense = SemanticIndex(self.index, encoder)
+            scores = self.dense.scores(question)
+        return self.index.candidates(scope, scores)
+
+    def answer(self, question):
+        scope = plan(question)
+        if scope.route in ("sql", "indicator"):
+            return structured(question, scope.route)
+        if scope.route != "retrieve":
+            return abstain("No supported single scope or evidence type for this request.")
+        hits = self.search(question, scope)
+        if not hits or not supported(question, hits[0]):
+            return abstain("The approved passages do not establish the requested detail.")
+        row = hits[0]
+        label = ("Listing only" if row["listing_only"] else
+                 "Audit observation" if row["role"] == "audit" else
+                 "Archived guidance" if row["archive_member"] else
+                 "Budget speech" if row["family"] == "budget_speech" else "Budget description")
+        citation = {k: row[k] for k in (
+            "id", "alias", "state", "sector", "document_fy", "physical_page", "printed_page",
+            "url", "source_sha256", "archive_member", "role", "listing_only")}
+        if row["archive_member"]:
+            citation["archive_sha256"] = row["archive_sha256"]
+        result = dict(route="retrieve", label=label, context=row["context"], answer=row["text"],
+                      citations=[citation], limitation="Documentary evidence only. Delivery and achievement are unverified.")
+        if self.gemini:
+            from .gemini import select
+            status, selection = select(question, row)
+            if status == "unsupported":
+                return abstain("Gemini found no supported answer in the approved passage.")
+            result["gemini_status"] = status
+            if selection:
+                result["passage"] = row["text"]
+                result["answer"] = selection
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("questions", nargs="+")
+    parser.add_argument("--method", choices=("semantic", "bm25"), default="semantic")
+    parser.add_argument("--gemini", action="store_true",
+                        help="Send supported narrative questions and passage content to Gemini")
+    args = parser.parse_args()
+    assistant = Assistant(args.method, gemini=args.gemini)
+    for question in args.questions:
+        print(json.dumps(dict(question=question, **assistant.answer(question)), indent=2))
+
+
+if __name__ == "__main__":
+    main()
