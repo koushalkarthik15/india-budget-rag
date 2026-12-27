@@ -1,4 +1,4 @@
-"""Cache the reviewed outcome PDFs, reusing exact matches in Phase 2."""
+"""Cache the reviewed outcome PDFs, reusing exact matches in coverage."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -11,7 +11,7 @@ from urllib3.util.retry import Retry
 
 from .rbi import read, require
 
-BASE = Path("docs/phase-4.3.4")
+BASE = Path("docs/outcomes")
 ROOT = Path("data/phase4/outcomes-v1")
 
 

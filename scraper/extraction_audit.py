@@ -1,4 +1,4 @@
-"""Check completed Phase 4 jobs; never modify their checkpoints."""
+"""Check completed document extraction jobs; never modify their checkpoints."""
 import ast
 import json
 import re
@@ -9,7 +9,7 @@ from statistics import mean
 from filelock import FileLock
 from PIL import Image
 
-from . import phase4 as p
+from . import document_extraction as p
 
 DEST = p.ROOT / "audit"
 
@@ -112,7 +112,7 @@ def audit():
                 total = 4 if r["sector"] == "health" else 1
             require(total == seen[h], h)
     scores = []
-    labels = p.read(Path("docs/phase-4/dev-rows.csv"))
+    labels = p.read(Path("docs/document-extraction/dev-rows.csv"))
     for key, obj in records("ocr", fixtures, groups):
         f = fixtures[key]
         path = p.BASE / (key+".png")

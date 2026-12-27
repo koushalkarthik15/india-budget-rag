@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from .phase2 import AUDIT, OUT, ROOT, STATES, digest, read, save
+from .evidence_queue import AUDIT, OUT, ROOT, STATES, digest, read, save
 
 SCRIPTS = {"en": "[A-Za-z]", "hi": "[\\u0900-\\u097f]", "ta": "[\\u0b80-\\u0bff]",
            "te": "[\\u0c00-\\u0c7f]", "kn": "[\\u0c80-\\u0cff]", "ml": "[\\u0d00-\\u0d7f]"}

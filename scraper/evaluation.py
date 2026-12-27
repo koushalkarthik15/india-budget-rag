@@ -1,4 +1,4 @@
-"""Phase 4.2: additive backfill and conservative numeric evidence selection."""
+"""extraction evaluation: additive backfill and conservative numeric evidence selection."""
 import json
 import re
 from collections import Counter
@@ -8,7 +8,7 @@ import pymupdf
 from PIL import Image, ImageDraw, ImageOps
 
 from . import recovery as r, recovery_audit as audit
-from .phase4_audit import cells, require
+from .extraction_audit import cells, require
 
 p = r.p
 OUT = p.ROOT / "evaluation-v1"
@@ -92,7 +92,7 @@ def evaluate(results):
                                  status=c["status"], value=value, reason=reason,
                                  approved=False))
     require(len(evidence) == 3819, "inventory")
-    labels = p.read(Path("docs/phase-4/dev-rows.csv"))
+    labels = p.read(Path("docs/document-extraction/dev-rows.csv"))
     scores = []
     for row in p.read(audit.OUT / "comparison.csv"):
         key = row["key"]
@@ -101,7 +101,7 @@ def evaluate(results):
         match = list(cells(label, words, results[key]["size"][0]))[int(row["column"])-1]
         scores.append(dict(row, selected=match["actual"]))
     checks = []
-    for label in p.read(Path("docs/phase-4.2/backfill.csv")):
+    for label in p.read(Path("docs/extraction-evaluation/backfill.csv")):
         e, = [x for x in evidence if x["key"].startswith(label["prefix"])
               and x["index"] == int(label["index"])]
         c = results[e["key"]]["cells"][e["index"]-1]

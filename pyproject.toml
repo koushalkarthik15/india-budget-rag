@@ -9,6 +9,7 @@ description = "Config-driven scraper scaffold for Indian government budget docum
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "rank-bm25==0.2.2",
   "rarfile>=4.5,<5",
   "olefile>=0.47,<1",
   "xlrd>=2.0.2,<3",
@@ -34,7 +35,7 @@ budget-process = "scraper.processing:main"
 budget-scraper = "scraper.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["scraper*", "acquisition*"]
+include = ["scraper*", "acquisition*", "budget_intelligence*", "evaluation*"]
 
 [tool.setuptools.package-data]
 acquisition = ["recovery.csv"]

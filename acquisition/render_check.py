@@ -1,4 +1,4 @@
-"""Phase 2.3: audit the existing PNGs without repairing or replacing them."""
+"""mvp scope: audit the existing PNGs without repairing or replacing them."""
 import json
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import yaml
 from PIL import Image
 
 from .mvp import BASE, CONFIG, signature
-from .phase2 import digest, read, save, single_writer
+from .evidence_queue import digest, read, save, single_writer
 from .readiness import load_member, sha
 
 

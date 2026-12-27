@@ -1,4 +1,4 @@
-"""Read-only technical sign-off of the Phase 4.3.3 snapshot."""
+"""Read-only technical sign-off of the financial ingestion snapshot."""
 import hashlib
 import json
 import sqlite3

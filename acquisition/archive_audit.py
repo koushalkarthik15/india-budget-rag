@@ -1,4 +1,4 @@
-"""Offline Phase 2 audit. Never extract archive paths or execute member content."""
+"""Offline coverage audit. Never extract archive paths or execute member content."""
 import argparse
 import hashlib
 import io
@@ -10,7 +10,7 @@ from pathlib import Path, PureWindowsPath
 
 import pymupdf
 
-from .phase2 import OUT, ROOT, TN_LISTED, TN_PLAN, digest, inspect_pdf, read, save, single_writer
+from .evidence_queue import OUT, ROOT, TN_LISTED, TN_PLAN, digest, inspect_pdf, read, save, single_writer
 
 AP = "https://nhm.gov.in/New_Update-2021-22/PIP/ROPs-2021-22/Andhra-Pradesh_ROP-2021-22.zip"
 

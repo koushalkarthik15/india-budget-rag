@@ -64,7 +64,7 @@ def conflicts():
     evidence = p.read(ev.OUT/"evidence.csv")
     queue = [j for j in evidence if not j["value"]]
     require(len(queue)==882 and len(evidence)==3819, "development inventory")
-    labels = p.read(Path("docs/phase-4/dev-rows.csv"))
+    labels = p.read(Path("docs/document-extraction/dev-rows.csv"))
     sheet = Image.new("RGB",(640,800),"white")
     draw = ImageDraw.Draw(sheet)
     review = []
@@ -87,7 +87,7 @@ def conflicts():
     require(len(review)==7,"review regions")
     sheet.save(OUT/"review.png")
     # Visual adjudications apply only to these exact source positions.
-    values = p.read(Path("docs/phase-4.3/decisions.csv"))
+    values = p.read(Path("docs/financial-validation/decisions.csv"))
     for item in values:
         q, = [q for q in queue if q["key"].startswith(item["prefix"])
               and q["key"].endswith("-"+item["page"]) and q["index"] == item["index"]]

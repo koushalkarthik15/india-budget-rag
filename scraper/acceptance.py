@@ -1,4 +1,4 @@
-"""Phase 4.3.1: separate page-level financial challenge, no promotion."""
+"""annotation: separate page-level financial challenge, no promotion."""
 import argparse
 import json
 import re
@@ -36,7 +36,7 @@ def select(c, image):
 
 def development():
     rows = []
-    for label in p.read(Path("docs/phase-4/dev-rows.csv")):
+    for label in p.read(Path("docs/document-extraction/dev-rows.csv")):
         path, = r.ROOT.glob(label["prefix"]+"*-10.json")
         item = json.loads(path.read_text())
         a = item["payload"]

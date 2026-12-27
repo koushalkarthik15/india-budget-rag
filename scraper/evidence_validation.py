@@ -10,11 +10,11 @@ import pymupdf
 import tiktoken
 from filelock import FileLock
 
-from . import financial_signoff, finance, outcomes, phase4 as p
-from .phase4_audit import require
+from . import financial_signoff, finance, outcomes, document_extraction as p
+from .extraction_audit import require
 
 OUT = Path("data/phase5")
-PLAN = Path("docs/phase-5/passages.csv")
+PLAN = Path("docs/evidence-validation/passages.csv")
 CACHE = Path(".tokenizer/9b5ad71b2ce5302211f9c61530b329a4922fc6a4")
 STATE = {"andhra_pradesh":"AP","telangana":"TS"}
 SECTOR = {"education":"education_group","health":"health_family","agriculture":"agriculture_allied"}

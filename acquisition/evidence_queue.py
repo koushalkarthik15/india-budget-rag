@@ -1,4 +1,4 @@
-"""Separate Phase 2 evidence queue. Never promotes evidence into processing."""
+"""Separate coverage evidence queue. Never promotes evidence into processing."""
 import argparse
 import csv
 import hashlib

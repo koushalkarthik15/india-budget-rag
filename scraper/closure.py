@@ -105,7 +105,7 @@ def report(rows):
 def evaluate(replay=False):
     p.models()
     groups = p.sources()
-    source = Path("docs/phase-4.3/regions.csv")
+    source = Path("docs/financial-validation/regions.csv")
     require(p.digest(source) == "3280ce91e19559d416d53f80f8486c1d022ff4fcf7dd969e3492359346415518", "labels")
     labels = p.read(source)
     rows = []

@@ -1,5 +1,5 @@
 from acquisition.benchmark import accounts
-from acquisition.phase2 import links
+from acquisition.evidence_queue import links
 
 
 def test_multipart_requires_both():
@@ -16,7 +16,7 @@ def test_index_scope():
 
 
 def test_resume_and_verify(tmp_path, monkeypatch):
-    from acquisition import phase2 as p
+    from acquisition import evidence_queue as p
     monkeypatch.setattr(p, "OUT", tmp_path)
     monkeypatch.setattr(p, "legacy", lambda: ({}, {}))
     p.save(tmp_path / "queue.csv", [dict(url="https://nhm.gov.in/test.pdf")])
@@ -28,7 +28,7 @@ def test_resume_and_verify(tmp_path, monkeypatch):
     assert p.run(False, None) == 0
     assert p.run(True, None) == 1
 def test_tn_override_is_specific(monkeypatch):
-    from acquisition import phase2 as p
+    from acquisition import evidence_queue as p
     import pytest
 
     urls = []
@@ -47,7 +47,7 @@ def test_tn_override_is_specific(monkeypatch):
 def test_nested_member_audit():
     import io
     import zipfile
-    from acquisition.audit2 import scan
+    from acquisition.archive_audit import scan
 
     inner, outer = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(inner, "w") as z:

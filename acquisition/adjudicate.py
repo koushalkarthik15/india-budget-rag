@@ -1,4 +1,4 @@
-"""Phase 3 metadata decisions for the pinned v1 manifest, not fact approvals."""
+"""metadata metadata decisions for the pinned v1 manifest, not fact approvals."""
 import json
 import tempfile
 from collections import Counter

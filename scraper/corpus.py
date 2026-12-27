@@ -1,4 +1,4 @@
-"""Rebuild the Phase 5.1 allowlist from local originals; never fetch or embed."""
+"""Rebuild the narrative corpus allowlist from local originals; never fetch or embed."""
 import argparse
 import json
 import os
@@ -11,9 +11,9 @@ import pymupdf
 import tiktoken
 from filelock import FileLock
 
-from .phase5 import CACHE, OUT, normalize, p, require
+from .evidence_validation import CACHE, OUT, normalize, p, require
 
-DOC = Path("docs/phase-5.1")
+DOC = Path("docs/narrative-corpus")
 DEST = OUT/"corpus-v1"
 BASE_SHA = "2aaf234e5c6715fd89e936605d5fa4e8d6ee7630a42800de743b5be5fed29fdb"
 SPEECH = {
@@ -79,7 +79,7 @@ def additions():
 def baseline():
     path = OUT/"passages.jsonl"
     require(p.digest(path)==BASE_SHA and json.loads((OUT/"validation.json").read_text())["passages_sha"]==BASE_SHA,
-            "Run Phase 5 first")
+            "Run scraper.evidence_validation first")
     groups = p.sources()
     for line in path.read_text(encoding="utf8").splitlines():
         row = json.loads(line)

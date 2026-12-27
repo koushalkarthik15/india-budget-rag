@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 from .mvp import BASE, CONFIG, process, signature
-from .phase2 import OUT, digest, read, save, single_writer
+from .evidence_queue import OUT, digest, read, save, single_writer
 from .readiness import sha
 
 VERSION = "catalog-v1"

@@ -1,4 +1,4 @@
-"""Phase 4.1: bounded, offline OCR hypotheses. Never overwrite native evidence."""
+"""ocr recovery: bounded, offline OCR hypotheses. Never overwrite native evidence."""
 import argparse
 import json
 import os
@@ -15,8 +15,8 @@ from filelock import FileLock
 from PIL import Image, ImageOps
 
 from acquisition.adjudicate import GRANTS, HEADS
-from . import phase4 as p
-from .phase4_audit import require
+from . import document_extraction as p
+from .extraction_audit import require
 
 ROOT = p.ROOT / "recovery-v2"
 AUDIT = p.ROOT / "audit/pages.csv"

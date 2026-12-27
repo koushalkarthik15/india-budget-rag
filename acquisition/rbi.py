@@ -13,7 +13,7 @@ from filelock import FileLock
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-BASE = Path("docs/phase-4.3.2")
+BASE = Path("docs/structured-sources")
 ROOT = Path("data/phase4/rbi-v1")
 RAW = ROOT / "raw"
 

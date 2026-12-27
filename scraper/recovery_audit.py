@@ -1,4 +1,4 @@
-"""Independent Phase 4.1 reconciliation; never promote OCR candidates."""
+"""Independent ocr recovery reconciliation; never promote OCR candidates."""
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -7,7 +7,7 @@ import pymupdf
 from PIL import Image, ImageDraw
 
 from . import recovery as r
-from .phase4_audit import cells, require
+from .extraction_audit import cells, require
 
 p = r.p
 OUT = p.ROOT / "recovery-audit"
@@ -101,7 +101,7 @@ def reconcile(jobs, results):
 
 
 def score(results):
-    labels = p.read(Path("docs/phase-4/dev-rows.csv"))
+    labels = p.read(Path("docs/document-extraction/dev-rows.csv"))
     old = p.read(p.ROOT / "audit/cells.csv")
     refs = {j["key"]:j for j in p.read(p.ROOT / "ocr/report.csv")}
     comparisons = []

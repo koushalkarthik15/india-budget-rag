@@ -7,7 +7,41 @@ mistaken for spending or a measured outcome.
 
 **Scope:** Andhra Pradesh and Telangana, FY 2021-22 through 2023-24.
 Education, health and agriculture. Acquisition is frozen. The evidence layer
-is built; retrieval evaluation and answer generation are not yet implemented.
+is built. An offline BM25 development benchmark is available. Answer
+generation remains pending.
+
+## Local retrieval evaluation
+
+After setup, run `& $py -B -m evaluation.retrieval_evaluation` from the
+repository root with the frozen local evidence and question set present.
+The command verifies input hashes and prints JSON with per-question ranks.
+Global ranks measure canonical text matching. Scoped ranks require the
+correct citation edition. Metadata-only ranks use stable alias ordering.
+The router only classifies financial and indicator questions. No queries
+are executed by that benchmark and no generated answers are scored.
+
+## Structured queries
+
+With the local frozen workspace available, run these from the project root.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m budget_intelligence.analytics "What was Telangana health actual in FY 2023-24?"
+& $py -B -m budget_intelligence.analytics "What was AP secondary dropout in school year 2023-24?"
+& $py -B -m budget_intelligence.analytics --compare TS 2023-24 health BE --compare TS 2023-24 health actual
+& $py -B -m evaluation.structured_evaluation
+```
+
+Each comparison uses two groups of state (AP or TS), FY, sector
+(education, agriculture or health) and stage (BE, RE or actual).
+Change one dimension at a time. Put BE or the earlier FY first.
+Changes are second minus first in nominal INR. Percentages use the first
+amount as denominator and return null for a zero base. Execution means
+actual divided by BE as a percentage. It cannot establish achievement.
+
+Use explicit calendar year for IMR, school year for secondary dropout
+and crop year for rice yield. The English question parser accepts a
+limited set of exact forms. Unsupported questions return an error.
 
 ## Evidence design
 

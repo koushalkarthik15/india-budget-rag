@@ -1,4 +1,4 @@
-"""Reconcile Phase 2.1 outputs offline. No reprocessing or evidence promotion."""
+"""Reconcile archive review outputs offline. No reprocessing or evidence promotion."""
 import json
 from collections import Counter, defaultdict
 

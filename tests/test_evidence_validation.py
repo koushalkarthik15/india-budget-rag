@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from scraper import phase5 as gate
+from scraper import evidence_validation as gate
 
 
 def test_lookup():

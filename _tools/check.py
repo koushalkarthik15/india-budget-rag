@@ -74,16 +74,16 @@ def verify(stage):
         return (len(obs) == len({(r["state"], r["metric"], r["period"]) for r in obs}) == 18
                 and all(matches(r) and r["achievement"] == "unknown" for r in obs))
     if stage == 8:
-        pins = json.loads((ROOT / "docs/phase-5/freeze.json").read_bytes())
+        pins = json.loads((ROOT / "docs/evidence-validation/freeze.json").read_bytes())
         for path, expected in pins.items():
             digest(path, expected, True)
         report = json.loads((ROOT / "data/phase5/validation.json").read_bytes())
         digest("data/phase5/passages.jsonl", report["passages_sha"])
         return len(pins) == 7
-    pins = json.loads((ROOT / "docs/phase-5.1/freeze.json").read_bytes())
+    pins = json.loads((ROOT / "docs/narrative-corpus/freeze.json").read_bytes())
     digest(CORPUS + "passages.jsonl", pins["sha256"])
     digest(CORPUS + "retrieval.jsonl", pins["retrieval_sha256"])
-    digest("docs/phase-5.1/questions.csv", pins["questions_sha256"], True)
+    digest("docs/narrative-corpus/questions.csv", pins["questions_sha256"], True)
     return True
 
 

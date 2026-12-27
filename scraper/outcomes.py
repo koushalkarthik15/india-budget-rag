@@ -1,4 +1,4 @@
-"""Verify the bounded Phase 4.3.4 observation panel. No target inference."""
+"""Verify the bounded outcomes observation panel. No target inference."""
 import csv
 import json
 import re

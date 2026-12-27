@@ -8,7 +8,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from .phase2 import AUDIT, OUT, ROOT, digest, read, save, single_writer
+from .evidence_queue import AUDIT, OUT, ROOT, digest, read, save, single_writer
 from .readiness import load_member, sha
 
 CONFIG = Path("configs/mvp-v1.yaml")

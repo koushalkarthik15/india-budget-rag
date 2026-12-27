@@ -21,7 +21,7 @@ from filelock import FileLock
 from PIL import Image
 
 from acquisition.mvp import BASE, signature
-from acquisition.phase2 import OUT, digest, read, save
+from acquisition.evidence_queue import OUT, digest, read, save
 from acquisition.readiness import load_member, sha
 
 ROOT = Path("data/phase4")
@@ -248,7 +248,7 @@ def run(mode, limit, timeout):
                     and digest(Path(old["artifact"])) == old["checksum"]):
                 item = old
             else:
-                result = subprocess.run([sys.executable,"-B","-m","scraper.phase4",mode,
+                result = subprocess.run([sys.executable,"-B","-m","scraper.document_extraction",mode,
                     "--worker", key, str(temp)], timeout=timeout, capture_output=True,
                     text=True, errors="replace", env=dict(os.environ, OMP_THREAD_LIMIT="1"))
                 if result.returncode:

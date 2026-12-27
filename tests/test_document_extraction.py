@@ -5,7 +5,7 @@ import openpyxl
 import pymupdf
 import pytest
 
-from scraper.phase4_audit import cells, digits
+from scraper.extraction_audit import cells, digits
 
 
 def test_digit_agreement_is_not_exact_accuracy():
@@ -17,7 +17,7 @@ def test_digit_agreement_is_not_exact_accuracy():
     assert not a["exact"] and a["digits"]
     assert b["exact"]
 
-from scraper.phase4 import allowed_cell, excel, issue, pdf, word
+from scraper.document_extraction import allowed_cell, excel, issue, pdf, word
 
 
 def test_excel_window_and_formula():

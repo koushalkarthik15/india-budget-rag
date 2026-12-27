@@ -7,7 +7,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-REGISTRY = Path("docs/phase-0.5/sources.csv")
+REGISTRY = Path("docs/source-audit/sources.csv")
 
 
 def overrides():

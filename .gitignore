@@ -1,6 +1,8 @@
 # Local development records and verification stages
 /docs/
 /stages/
+CONTEXT.md
+HANDOFF.md
 
 __pycache__/
 /.github/modernize/.runtime/

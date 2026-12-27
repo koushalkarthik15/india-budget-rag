@@ -1,4 +1,4 @@
-"""Phase 2.2. Evidence obligations are independent of candidate downloads."""
+"""evidence matrix. Evidence obligations are independent of candidate downloads."""
 import argparse
 import re
 from datetime import datetime, timezone
@@ -7,8 +7,8 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from .phase2 import AUDIT, OUT, ROOT, STATES, acquire, digest, index_page, inspect_pdf
-from .phase2 import legacy, read, redact, retry, save, single_writer
+from .evidence_queue import AUDIT, OUT, ROOT, STATES, acquire, digest, index_page, inspect_pdf
+from .evidence_queue import legacy, read, redact, retry, save, single_writer
 
 DEST = OUT / "evidence"
 SECTORS = ("education", "agriculture", "health")

@@ -1,4 +1,4 @@
-"""Offline Phase 2.1 inventory. No paths from archives are extracted."""
+"""Offline archive review inventory. No paths from archives are extracted."""
 import argparse
 import hashlib
 import io
@@ -18,7 +18,7 @@ import xlrd
 from defusedxml import ElementTree as ET
 from PIL import Image
 
-from .phase2 import OUT, digest, read, save, single_writer
+from .evidence_queue import OUT, digest, read, save, single_writer
 
 DIR = OUT / "readiness"
 MIB = 1024**2

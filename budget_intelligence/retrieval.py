@@ -1,0 +1,133 @@
+"""English lexical candidates for review, never authority for amounts or delivery."""
+import hashlib
+import json
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+from rank_bm25 import BM25Okapi
+
+CORPUS = Path("data/phase5/corpus-v1")
+CONTRACT = Path("docs/narrative-corpus")
+STOP = set("a an the to of on in at and was were did does do what where when who why "
+           "which how for is it its about by from with as ap ts telangana andhra pradesh fy".split())
+
+
+def verified_text(path, digest):
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Frozen input mismatch: {path}")
+    return data.decode("utf-8-sig")
+
+
+def normalize(text):
+    return unicodedata.normalize("NFKC", text).casefold().replace("bhima", "bima")
+
+
+def tokens(text):
+    words = re.findall(r"[a-z]+|\d+", normalize(text))
+    # Collapse regular English plurals without stripping acronyms like TIMS.
+    return [t[:-1] if len(t) >= 5 and t.endswith("s") and not t.endswith(("ss", "us", "is", "ies"))
+            else t for t in words if t not in STOP]
+
+
+@dataclass(frozen=True)
+class Plan:
+    route: str
+    state: str = ""
+    sector: str = ""
+    year: str = ""
+    kind: str = ""
+
+
+STATES = {"AP": r"ap|andhra pradesh", "TS": r"ts|tg|telangana"}
+SECTORS = {
+    "education": r"education|schools?|students?|dropout|pm[ -](?:shri|poshan)",
+    "health": r"health|hospitals?|medical|imr|infant mortality|nhm|tims|maternal",
+    "agriculture": r"agriculture|agri|farm\w*|seeds?|e-crop|rythu|rice yield",
+}
+
+
+def entity(text, patterns):
+    hits = [key for key, pattern in patterns.items() if re.search(rf"\b(?:{pattern})\b", text)]
+    return hits[0] if len(hits) == 1 else ""
+
+
+def plan(question):
+    text = normalize(question)
+    if re.search(r"\b(caus\w*|achiev\w*|targets?|opened|delivered|implemented|impact)\b", text):
+        return Plan("abstain")
+    state, sector = entity(text, STATES), entity(text, SECTORS)
+    years = re.findall(r"\b20\d\d(?:[-–/]\d{2,4})?\b", text)
+    if not state or not sector or len(years) != 1:
+        return Plan("abstain")
+    year = years[0].replace("–", "-").replace("/", "-")
+    if year not in {"2021-22", "2022-23", "2023-24"}:
+        if year in {"2021", "2022", "2023"} and re.search(r"\b(imr|infant mortality)\b", text):
+            return Plan("indicator", state, sector, year)
+        return Plan("abstain")
+    money = r"\b(spend|spent|expenditure|allocation|amount|actuals?|crore|how much|budget estimate|revised estimate)\b"
+    if re.search(money, text) or re.search(r"\b(BE|RE)\b", question) or re.search(r"\b(be|re) in (fy )?20\d\d", text):
+        if re.search(r"\b(rythu|scheme|programme|pm|tims|nhm|kit|labs|subhead|grant)\b", text):
+            return Plan("abstain")
+        return Plan("sql", state, sector, year)
+    if re.search(r"\b(dropout|rice yield)\b", text):
+        return Plan("indicator", state, sector, year)
+    if re.search(r"\b(list\w*|subhead|demand)\b", text):
+        kind = "listing"
+    elif re.search(r"\b(audit|surrender|ddo|unspent|decrease|saving|provision)\b", text):
+        kind = "audit"
+    else:
+        kind = "description"
+    return Plan("retrieve", state, sector, year, kind)
+
+
+def eligible(row, scope):
+    if scope.route != "retrieve":
+        return False
+    if (row["state"], row["sector"], row["document_fy"]) != (scope.state, scope.sector, scope.year):
+        return False
+    if row["listing_only"]:
+        return scope.kind == "listing"
+    if row["role"] == "audit":
+        return scope.kind == "audit"
+    return scope.kind == "description" and row["role"] in {"policy", "programme"}
+
+
+class LexicalIndex:
+    @classmethod
+    def frozen(cls, lock):
+        def rows(name, key):
+            text = verified_text(CORPUS / name, lock[key])
+            return [json.loads(line) for line in text.splitlines()]
+
+        return cls(rows("retrieval.jsonl", "retrieval_sha256"), rows("passages.jsonl", "sha256"))
+
+    def __init__(self, entries, passages):
+        self.rows = {r["alias"]: r for r in passages}
+        self.keys = [e["alias"] for e in entries]
+        aliases = [a for e in entries for a in e["citations"]]
+        if (len(self.rows) != len(passages) or sorted(aliases) != sorted(self.rows)
+                or len(set(self.keys)) != len(entries)):
+            raise ValueError("Invalid citation coverage")
+        for entry in entries:
+            if entry["alias"] not in entry["citations"]:
+                raise ValueError("Missing representative")
+            for alias in entry["citations"]:
+                row = self.rows[alias]
+                if (row["canonical_alias"] != entry["alias"] or row["numeric_use"] is not False
+                        or row["achievement_use"] is not False or not row["url"] or row["physical_page"] < 1):
+                    raise ValueError(f"Invalid narrative citation: {alias}")
+        self.model = BM25Okapi([tokens(e["text"]) for e in entries], k1=1.2, b=0.75)
+
+    def scores(self, question):
+        return dict(zip(self.keys, self.model.get_scores(tokens(question)), strict=True))
+
+    def candidates(self, scope, scores=None):
+        """Resolve exact passage records. Omit scores for the metadata control."""
+        matches = [r for r in self.rows.values() if eligible(r, scope)]
+        if scores is None:
+            return sorted(matches, key=lambda r: r["alias"])
+        return sorted((r for r in matches if scores[r["canonical_alias"]] > 0),
+                      key=lambda r: (-scores[r["canonical_alias"]], r["alias"]))

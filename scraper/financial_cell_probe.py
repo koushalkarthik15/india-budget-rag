@@ -4,8 +4,8 @@ import json
 from filelock import FileLock
 from PIL import Image
 
-from . import phase4 as p
-from .phase4_audit import DEST, require
+from . import document_extraction as p
+from .extraction_audit import DEST, require
 
 KEY = "6163c1abb06ea7b2b711ec7dac532ec6f2e955d49929e6ec52e079766d325299-30"
 CASES = [
