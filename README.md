@@ -1,30 +1,46 @@
-# Budget RAG dataset
+# Indian Budget Evidence for RAG and OKRs
 
-Python 3.12 project for collecting and preparing Indian government budget evidence. **Phase 0: preservation and review.** The legacy pipeline is not cleared for bulk execution or financial answers.
+A Python 3.12 pipeline for answering three different questions: what did a
+state budget, what did it report doing, and how did an indicator change?
+The pipeline keeps those answers separate so a policy promise cannot be
+mistaken for spending or a measured outcome.
 
-## Start here
+**Scope:** Andhra Pradesh and Telangana, FY 2021-22 through 2023-24.
+Education, health and agriculture. Acquisition is frozen. The evidence layer
+is built; retrieval evaluation and answer generation are not yet implemented.
 
-- [Phase 0 findings and decision](docs/phase-0/report.md)
-- [Backup verification, restoration and cleanup policy](docs/phase-0/runbook.md)
-- [Engineering handbook](docs/README.md)
-- [Phase-by-phase acceptance criteria](docs/phases.md)
-- [Historical processing report](report.md) (predates the baseline; not a readiness certificate)
+## Evidence design
 
-## Project map
+| Question | Evidence | Constraint |
+| --- | --- | --- |
+| How much was budgeted or spent? | [54 validated RBI facts](scraper/finance.py) in SQLite | Keep budget estimates, revised estimates and actuals distinct. |
+| What changed? | [18 descriptive observations](scraper/outcomes.py) | Preserve calendar, school and crop periods. No causal inference. |
+| What did the document say? | [24 citations, 22 unique retrieval entries](scraper/corpus.py) | Resolve the correct state, sector, year and page. Listings prove presence only. |
 
-| Path | Purpose |
-| --- | --- |
-| configs/ | Six source configurations and a [template](configs/site_template.yaml) |
-| scraper/ | Discovery, download, extraction, metadata and chunking components |
-| tests/ | Mixed pytest and unittest suite; known failures documented above |
-| downloads/ | Original downloaded files. Do not delete or rename. |
-| data/manifests/ | Legacy crawl inventory |
-| data/corrupted_pdfs/ | Review queue, including non-PDFs. Not proven corrupt. |
-| data/processed/ | Historical derived outputs, not a validated release |
-| docs/ | Operations, phase gates and review findings |
+[OCR experiments](scraper/recovery.py) exposed unreliable financial cells.
+The pipeline uses structured workbooks for amounts and PDFs for narrative
+evidence instead. Proposed OKRs are not official targets or verified achievements.
 
-## Safe inspection
+## Local development
 
-Use Python 3.12 in an isolated environment. Dependencies are declared in pyproject.toml; the preserved global environment list is diagnostic, not a lock file. Do not run the legacy batch scripts against the baseline. In particular, purge_corrupted.py can rewrite the manifest. The scraper CLI is discovery-oriented; it does not implement the old README's dry-run flag. Running discovery may write manifests. Use only separate fixture outputs until Phase 1 passes.
+Windows PowerShell, from the repository root:
 
-Check the repository boundary before staging anything. The baseline project inherited a parent Git worktree; do not commit unrelated parent files.
+```powershell
+py -3.12 -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pip install -r requirements-win-py312.lock
+& $py -m pip install --no-deps -e .
+& $py -m pip check
+& $py -B -m pytest -q tests -p no:cacheprovider
+```
+
+A clone contains code, tests and configuration. The development workspace
+(`docs/` and `stages/`), evidence and tokenizer cache are local only.
+Full pipeline runs and [workspace checks](_shared/quality-gates.md) require
+those files, including source registries, review labels and freeze manifests.
+Do not run acquisition or overwrite frozen outputs to satisfy a missing input.
+
+## Navigate
+
+- [Acquisition](acquisition/) and [source configurations](configs/)
+- [Processing](scraper/) and [tests](tests/)

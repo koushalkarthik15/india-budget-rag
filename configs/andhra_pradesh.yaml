@@ -1,0 +1,15 @@
+name: Andhra Pradesh Budget
+base_url: https://apfinance.gov.in/
+crawl_depth: 3
+allowed_extensions:
+  - .pdf
+  - .xlsx
+  - .csv
+  - .xls
+  - .zip
+include_keywords: []
+exclude_keywords: []
+document_patterns: []
+metadata:
+  state: "Andhra Pradesh"
+download_folder: "downloads/andhra_pradesh"

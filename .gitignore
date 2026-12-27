@@ -1,4 +1,12 @@
+# Local development records and verification stages
+/docs/
+/stages/
+
 __pycache__/
+/.github/modernize/.runtime/
+/data/*
+!/data/.gitkeep
+!/data/manifests/
 *.py[cod]
 .pytest_cache/
 .venv/
@@ -17,6 +25,13 @@ data/tmp/*
 
 # Local evidence and generated artifacts
 /downloads/
+/data/audits/
+/data/acquisition/
+/data/phase2/
+/data/phase4/
+/data/phase5/
+/data/processing-v1/
+/.tokenizer/
 /data/processed/
 /data/corrupted_pdfs/
 /data/raw/

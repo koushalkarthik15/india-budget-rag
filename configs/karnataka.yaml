@@ -1,0 +1,16 @@
+name: Karnataka Budget
+base_url: https://finance.karnataka.gov.in/page/Budget+Documents/en
+crawl_depth: 3
+allowed_extensions:
+  - .pdf
+  - .xlsx
+  - .csv
+  - .xls
+  - .zip
+include_keywords: []
+exclude_keywords: []
+document_patterns: []
+metadata:
+  state: "Karnataka"
+download_folder: "downloads/karnataka"
+min_year: 2014

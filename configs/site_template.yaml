@@ -1,0 +1,76 @@
+site_name: "Indian Budget Portal"
+site_code: "indian_budget_portal"
+base_url: "https://www.example.gov.in"
+
+crawl:
+  mode: "requests"
+  start_urls:
+    - "https://www.example.gov.in/budget"
+  document_link_selectors:
+    - "a[href$='.pdf']"
+    - "a[href$='.xls']"
+    - "a[href$='.xlsx']"
+  pagination_selectors: []
+  allowed_extensions:
+    - ".pdf"
+    - ".xls"
+    - ".xlsx"
+    - ".csv"
+    - ".doc"
+    - ".docx"
+    - ".zip"
+  allowed_url_patterns: []
+  denied_url_patterns: []
+  headers:
+    User-Agent: "BudgetRAGScraper/0.1 (+https://www.example.org)"
+  request_timeout_seconds: 30
+  verify_ssl: true
+  max_pages: 10
+
+download:
+  output_dir: "data/downloads"
+  temp_dir: "data/tmp"
+  max_workers: 4
+  chunk_size: 1048576
+  overwrite: false
+  resume: true
+  verify_ssl: true
+  request_timeout_seconds: 60
+  headers: {}
+
+output:
+  manifest_csv: "data/manifests/manifest.csv"
+  manifest_jsonl: "data/manifests/manifest.jsonl"
+  metadata_csv: "data/metadata/downloads.csv"
+  metadata_jsonl: "data/metadata/downloads.jsonl"
+
+retry:
+  attempts: 4
+  initial_backoff_seconds: 1.0
+  backoff_multiplier: 2.0
+  max_backoff_seconds: 16.0
+  retry_http_statuses:
+    - 408
+    - 425
+    - 429
+    - 500
+    - 502
+    - 503
+    - 504
+
+selenium:
+  enabled: false
+  browser: "chrome"
+  headless: true
+  implicit_wait_seconds: 0.0
+  page_load_timeout_seconds: 45
+  extra_arguments:
+    - "--disable-dev-shm-usage"
+    - "--no-sandbox"
+    - "--window-size=1920,1080"
+
+logging:
+  level: "INFO"
+  log_file: "data/logs/scraper.log"
+  max_bytes: 5000000
+  backup_count: 5

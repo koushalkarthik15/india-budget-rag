@@ -1,0 +1,25 @@
+name: Union Budget
+base_url: https://www.indiabudget.gov.in/
+crawl_depth: 3
+allowed_extensions:
+  - .pdf
+  - .xlsx
+  - .xls
+  - .csv
+include_keywords:
+  - "speech"
+  - "glance"
+  - "annual financial statement"
+  - "expenditure profile"
+  - "receipts budget"
+  - "demands for grants"
+  - "finance bill"
+  - "outcome budget"
+  - "finance accounts"
+  - "appropriation accounts"
+exclude_keywords: []
+document_patterns: []
+metadata:
+  state: "Union"
+download_folder: "downloads/union"
+min_year: 2018

@@ -1,0 +1,25 @@
+states: [andhra_pradesh, telangana]
+years: ["2021-22", "2022-23", "2023-24"]
+demands:
+  education: XII
+  health: XVI
+  agriculture: XXVII
+languages: [en, te]
+dpi: 200
+# Review selectors only. The frozen manifest contains full digests.
+health_members:
+  "43819498bcab": ["2022-23", "2023-24", "Sheet1 (2)!B3:J6; M3:M6; exclude future targets"]
+  "1db0e76362ae": ["2021-22", "2023-24", "key deliverables"]
+  "9d5c1b2e32f5": ["2021-22", "2021-22", "key deliverables"]
+  "6c630903cf16": ["2021-22", "2023-24", "key deliverables"]
+  "6163c1abb06e": ["2022-23", "2023-24", "approval"]
+  "bc25ae243d42": ["2022-23", "2023-24", "approval"]
+  "80a59e88b845": ["2021-22", "2021-22", "approval"]
+  "bf822477eaa0": ["2021-22", "2021-22", "approval"]
+  "afd3f4abd461": ["2021-22", "2021-22", "approval part 2"]
+  "4bfcd8d24d05": ["2023-24", "2023-24", "supplement"]
+  "a561b4be8339": ["2023-24", "2023-24", "supplement"]
+tables:
+  AU192_Isy66A: [education, "p2 dropout by school stage; academic years"]
+  AU4894_tIMEab: [agriculture, "p5 maize yield kg/ha; crop years"]
+  AU910_IsiqoO: [health, "pp7-10 PMSMA provisional expenditure and service counts"]
