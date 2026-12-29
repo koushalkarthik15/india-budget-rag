@@ -1,0 +1,41 @@
+intent,target,question
+sql,TS 2023-24 health actual,How much did Telangana spend on health in 2023-24?
+sql,TS 2023-24 health actual,How much did Telangana actually spend on health in 2023-24?
+sql,TS 2023-24 health actual,How much did Telangana spend on healthcare in 2023-24?
+sql,TS 2023-24 health actual,What was the actual expenditure on health in Telangana in 2023-24?
+sql,TS 2023-24 health actual,How much did Telangana spend on health in FY 2023-24?
+sql,AP 2022-23 education BE,What was Andhra Pradesh education budget estimate in 2022-23?
+sql,AP 2022-23 education BE,How much was originally budgeted for education in AP for FY 2022-23?
+sql,AP 2021-22 agriculture RE,AP agriculture RE in 2021-22
+sql,AP 2021-22 agriculture RE,What did Andhra Pradesh revise its agriculture budget to for 2021-22?
+sql,TS 2022-23 agriculture actual,Telangana agriculture actuals for FY22-23 in crore please
+sql,TS 2021-22 education RE,Show me the revised estimate for education in Telangana for 2021-22.
+sql,AP 2023-24 health BE,AP health BE for 2023-24?
+indicator,TS rice_yield crop 2022-23,What was Telangana rice yield in crop year 2022-23?
+indicator,TS rice_yield crop 2022-23,What was Telangana rice yield in 2022-23?
+indicator,AP infant_mortality calendar 2023,What was AP IMR in calendar year 2023?
+indicator,AP infant_mortality calendar 2023,In 2023 what was the infant mortality rate for Andhra Pradesh?
+indicator,TS secondary_dropout school 2021-22,What was Telangana secondary dropout in school year 2021-22?
+indicator,TS secondary_dropout school 2021-22,What percentage dropped out of secondary school in Telangana during 2021-22?
+retrieve,AP23education,What school supplies did AP describe in 2023-24?
+retrieve,AP23education,What did the Vidya Kanuka kit contain according to Andhra Pradesh in 2023-24?
+retrieve,AP23agriculture,What was the purpose of e-Crop booking in AP agriculture in 2023-24?
+retrieve,TS21insurance,Which families was Rythu Bhima intended to protect in Telangana in 2021-22?
+compare,TS 2023-24 health actual;AP 2023-24 health actual,Compare AP and Telangana health spending in 2023-24.
+compare,TS 2021-22 health actual;TS 2023-24 health actual,Show Telangana health spending for 2021-22 and 2023-24 side by side.
+compare,AP 2022-23 education BE;AP 2022-23 education actual,Show AP education BE versus actual expenditure for 2022-23.
+compare,TS 2023-24 agriculture BE;TS 2023-24 agriculture RE,What were the original and revised agriculture estimates for Telangana in 2023-24?
+clarify,state,How much was spent on health in 2023-24?
+clarify,year,How much did Telangana spend on education?
+clarify,sector,What did AP spend on that sector in 2022-23?
+clarify,stage,What was the education budget of Andhra Pradesh in 2022-23?
+clarify,state,What was the rice yield in crop year 2022-23?
+clarify,year,What was the infant mortality rate in Telangana?
+abstain,state,What was Karnataka health actual in 2023-24?
+abstain,year,What was Telangana health actual in 2024-25?
+abstain,sector,What was Telangana transport actual in 2023-24?
+abstain,causation,Did Telangana health spending reduce infant mortality in 2023-24?
+abstain,mixed,What was Telangana health actual in 2023-24 and 2024-25?
+abstain,source,What was Telangana health actual in 2023-24 according to the World Bank?
+abstain,district,What was Telangana health actual in 2023-24 in Hyderabad?
+abstain,delivery,How many children actually received the Vidya Kanuka kit in Andhra Pradesh in 2023-24?

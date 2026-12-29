@@ -15,6 +15,24 @@ Start with [application modules](budget_intelligence/README.md),
 [evidence design](#evidence-design).
 For setup, see [local development](#local-development).
 
+## Explore Budget Atlas
+
+Start the [local API](#run-the-local-api), then open a second PowerShell
+terminal at the project root with Node 22.12+.
+
+```powershell
+Set-Location frontend
+npm.cmd ci  # first setup only
+npm.cmd run dev
+```
+
+Open the local URL printed by Vite. Try an example in Ask Atlas and expand
+Sources to check the evidence. Recent questions last until reload. OKR
+studio drafts proposals for human review. The UI leaves Gemini disabled.
+Vite proxies `/api` to localhost port 8000 during development.
+For a static build, run `npm.cmd run build` and serve `dist` behind a
+server that forwards the same API path.
+
 ## Run the local API
 
 Use the existing evidence workspace and Python environment with the
