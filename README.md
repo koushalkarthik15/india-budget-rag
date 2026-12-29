@@ -8,7 +8,157 @@ mistaken for spending or a measured outcome.
 **Scope:** Andhra Pradesh and Telangana, FY 2021-22 through 2023-24.
 Education, health and agriculture. Acquisition is frozen. The evidence layer
 is built. The cited-answer prototype supports offline retrieval, structured
-lookups and optional Gemini sentence selection.
+lookups, optional Gemini sentence selection and proposed OKRs.
+
+Start with [application modules](budget_intelligence/README.md),
+[evaluation methods](evaluation/README.md) or the
+[evidence design](#evidence-design).
+For setup, see [local development](#local-development).
+
+## Run the local API
+
+Use the existing evidence workspace and Python environment with the
+cached BGE model, ChromaDB and application dependencies. Install the API
+dependencies once with `& $py -m pip install -r requirements-api.txt`.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m uvicorn budget_intelligence.api:app --host 127.0.0.1 --port 8000
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) or use the
+[OpenAPI schema](http://127.0.0.1:8000/openapi.json). Use one worker so
+the question and planning routes share one lazy Chroma assistant.
+Stop the server with Ctrl+C. Keep it on localhost. This local prototype
+has no authentication, rate limiting or public hosting configuration.
+
+| Method and route | Behavior |
+| --- | --- |
+| GET /api/health | Check local evidence inventory and report whether search is loaded. No model warmup or provider probe. |
+| GET /api/coverage | Report fiscal coverage, evidence roles and separate indicator periods. |
+| GET /api/finance | Filter by state, sector, fy and stage. Returns nominal amounts with workbook cells. |
+| GET /api/outcomes | Filter by state, sector, period_type and period. A period requires its type. |
+| GET /api/comparison | Supply state, sector, fy, stage and change one of compare_state, compare_fy or compare_stage. |
+| POST /api/query | Send a single question. Unsupported requests return an abstention with empty citations. |
+| POST /api/okrs | Supply state, sector and target_period. Optional baseline_period, improvement, focus and contextual follow the CLI. |
+
+In a second PowerShell window:
+
+```powershell
+$api = 'http://127.0.0.1:8000/api'
+Invoke-RestMethod "$api/health"
+Invoke-RestMethod "$api/comparison?state=TS&sector=health&fy=2023-24&stage=BE&compare_stage=actual"
+$question = @{question='What school supplies did AP describe in 2023-24?'}
+Invoke-RestMethod "$api/query" -Method Post -ContentType application/json -Body ($question | ConvertTo-Json)
+$okr = @{state='AP'; sector='education'; target_period='2027-28'; improvement=10; contextual=$true}
+Invoke-RestMethod "$api/okrs" -Method Post -ContentType application/json -Body ($okr | ConvertTo-Json)
+```
+
+Use the short sector names education, agriculture and health as filters.
+Finance returns the broader RBI group identifier. INR is an integer.
+Crore, decimal percentages and indicator values are strings to preserve
+precision. A zero comparison base yields a null percentage.
+
+Both POST routes default to local processing. To enable Gemini, configure
+the key in the server's local .env and set `$env:BUDGET_ALLOW_GEMINI = '1'`
+before starting Uvicorn. Send `"gemini": true` only on requests you want
+to share as described below. Never send provider keys in request bodies.
+The API returns 403 for disabled Gemini requests, 422 for invalid inputs,
+404 for absent observations and 503 for unavailable evidence. The first
+narrative request may take longer while the cached model loads.
+
+## Generate a proposed OKR
+
+Use AP or TS, one supported sector and a proposed reporting period later
+than the available observations. Health uses calendar years, education
+school years and agriculture crop years. The latest verified observation
+is the default baseline. Override it with `--baseline-period`.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m budget_intelligence.okrs AP health 2028
+& $py -B -m budget_intelligence.okrs AP education 2027-28 --improvement 10 --focus outreach
+& $py -B -m budget_intelligence.okrs TS agriculture 2027-28 --focus access --gemini
+```
+
+Each result is a proposal for human review. The historical baseline
+includes its original and cross-check citations. Verify current conditions
+before adopting a proposal. No budget figure is used to infer achievement.
+
+```mermaid
+flowchart TD
+    I[State, sector and proposed period] --> B{Matching baseline and valid period?}
+    B -->|No| X[Reject request]
+    B -->|Yes| S{User supplied improvement?}
+    S -->|No| D[Directional result with numeric target pending]
+    S -->|Yes| T[Validate percentage and compute proposed target]
+    T -->|Invalid| X
+    T -->|Valid| A{Gemini enabled?}
+    D --> A
+    A -->|No| F[Use focus-based action]
+    A -->|Yes| G{Valid action selection?}
+    G -->|No| F
+    G -->|Yes| P[Proposal with owner, measurement and cited baseline]
+    F --> P
+```
+
+[scenario](budget_intelligence/okrs.py) applies a relative improvement
+above zero and up to 100%, rounding the result to two decimal places.
+A 10% relative reduction from a 12.5% dropout baseline proposes 11.25%.
+It is a planning scenario only. Without a percentage the target stays null.
+[action](budget_intelligence/okrs.py) supports measurement, outreach and
+access. With `--gemini`, only the generic objective, focus and suggested
+actions go to Google. Python validates the selected index and retains
+control of the objective, key result, proposed owner and citations.
+
+### Draft an OKR with spending, indicator and policy context
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m budget_intelligence.okrs AP health 2028 --focus access --contextual
+& $py -B -m budget_intelligence.okrs AP health 2028 --focus access --contextual --gemini
+```
+
+The first command assembles evidence locally and uses a template. The
+second sends Gemini the generic objective stem, planning focus, indicator
+name, direction, period type, qualitative movements and the approved
+passage text if available. It keeps the structured amounts, indicator
+values, citations, owner and proposed target local. Using both flags
+opts in to this additional disclosure. Without --contextual the original
+action selection mode remains available.
+
+[context](budget_intelligence/planning.py) uses the full historical window
+even when a different baseline is requested. Nominal actual expenditure
+and outcome indicators have separate period labels. Movement means up,
+flat or down from the preceding observation in the same series. These
+comparisons cannot establish programme impact. Only the latest approved
+document FY is searched. TOPICS limits the sector background. Listings,
+audit caveats and unrelated guidance are excluded. A missing passage
+leaves structured context available. Corrupt or unavailable sources stop
+assembly instead of silently changing retrieval methods.
+
+```mermaid
+flowchart TD
+    A[Validate scope and baseline] --> B[Compute key result locally]
+    B --> C[Collect cited actuals and indicator series]
+    C --> D{Eligible Chroma passage?}
+    D -->|Yes| E[Add sector background]
+    D -->|No| F[Record evidence gap]
+    E --> G{Gemini requested?}
+    F --> G
+    G -->|No| H[Template proposal]
+    G -->|Yes| I{Valid draft returned?}
+    I -->|No| H
+    I -->|Yes| J[Draft objective and two actions]
+    H --> K[Human review with local evidence and key result]
+    J --> K
+```
+
+The model can supply only the objective and two proposed actions.
+Formatting and vocabulary checks reject malformed outputs and common
+unsupported claims. They cannot prove factual correctness or feasibility.
+Human review is required. Citations support the historical evidence,
+not the effectiveness of a suggested action.
 
 ## Ask a question
 
@@ -22,6 +172,65 @@ $py = '.\.venv\Scripts\python.exe'
 & $py -B -m budget_intelligence.answers "What school supplies did AP describe in 2023-24?"
 & $py -B -m budget_intelligence.answers --method bm25 "What did Telangana propose for TIMS hospitals in 2022-23?"
 ```
+
+## Compare persistent ChromaDB with FAISS
+
+ChromaDB is the default for narrative queries. Use `--method semantic`
+for the exact FAISS baseline or `--method bm25` for lexical retrieval.
+Use the environment containing BGE and FAISS, then run the comparison
+twice to check that a new process reopens the same collection.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pip install 'chromadb>=1.3,<2'
+& $py -m pip check
+& $py -B -m evaluation.vector_backends
+& $py -B -m evaluation.vector_backends
+& $py -B -m evaluation.answer_evaluation --method chroma
+& $py -B -m budget_intelligence.answers --method chroma "What school supplies did AP describe in 2023-24?"
+```
+
+The first Chroma query creates a local collection under
+`data/vector_store/chroma` using the approved canonical texts. The collection
+name depends on the model revision, texts, IDs and metadata. Later queries
+reuse the stored vectors and still encode each incoming question locally.
+Questions never enter the collection. Treat the folder as local evidence.
+Metadata or content mismatch stops the request. No automatic repair occurs.
+
+```mermaid
+flowchart TD
+    Q[Question] --> R{Route}
+    R -->|Financial or indicator| S[Structured lookup]
+    R -->|Unsupported| A[Abstain]
+    R -->|Narrative| B{Backend}
+    B -->|Chroma| C[Filter by state, sector, evidence kind and FY]
+    B -->|FAISS or BM25| D[Rank canonical passages]
+    C --> E[Resolve exact edition and role]
+    D --> E
+    E --> F{Top passage supports the request?}
+    F -->|No| A
+    F -->|Yes| G[Cited excerpt or optional Gemini selection]
+```
+
+In [scope_filter](budget_intelligence/chroma.py), each applicable FY has a
+boolean field. AP education shares a vector across two editions. The
+[citation resolver](budget_intelligence/retrieval.py) selects physical page
+37 for 2022-23 or 40 for 2023-24. Keep scope changes consistent with
+`eligible` and the support checks in [answers](budget_intelligence/answers.py).
+
+The comparison shares document and query vectors across both backends.
+It checks global top three, cosine scores within 0.00001, scoped IDs,
+citation order and support decisions. Timings exclude embedding and setup.
+Agreement establishes backend consistency only.
+
+With ChromaDB 1.5.9 both processes agreed with FAISS on all 48 narrative
+queries. The second process reused the same 22-vector collection. Its
+median search times were 0.16 ms for FAISS, 5.10 ms for Chroma and
+5.78 ms for filtered Chroma. These local measurements exclude encoding.
+Chroma passed 33 development and 24 challenge answer checks offline.
+Chroma provides persistent storage while FAISS remains a faster comparison.
+
+## Optional Gemini selection
 
 For Gemini, copy .env.example to .env if missing and set GEMINI_API_KEY
 locally. GEMINI_MODEL overrides the default. Only opt in for questions
@@ -148,6 +357,13 @@ limited set of exact forms. Unsupported questions return an error.
 The pipeline uses structured workbooks for amounts and PDFs for narrative
 evidence instead. Proposed OKRs are not official targets or verified achievements.
 
+The API and CLI read validated products from the offline pipeline.
+Financial queries require the exact state, group, fiscal year and stage.
+Narrative search ranks canonical passages, then resolves the requested
+edition, role and source page. A listing establishes presence only.
+Insufficient support leads to abstention. Evaluation questions never
+enter the index. Historical trends alone cannot establish causation.
+
 ## Local development
 
 Windows PowerShell, from the repository root:
@@ -156,16 +372,18 @@ Windows PowerShell, from the repository root:
 py -3.12 -m venv .venv
 $py = '.\.venv\Scripts\python.exe'
 & $py -m pip install -r requirements-win-py312.lock
+& $py -m pip install -r requirements-api.txt
 & $py -m pip install --no-deps -e .
 & $py -m pip check
 & $py -B -m pytest -q tests -p no:cacheprovider
 ```
 
-A clone contains code, tests and configuration. The development workspace
-(`docs/` and `stages/`), evidence and tokenizer cache are local only.
-Full pipeline runs and [workspace checks](_shared/quality-gates.md) require
-those files, including source registries, review labels and freeze manifests.
-Do not run acquisition or overwrite frozen outputs to satisfy a missing input.
+A clone contains code, tests and configuration. Running the application
+against the original evidence requires separately provisioned local data,
+source registries, review labels, freeze manifests and model caches.
+Use the [evaluation guide](evaluation/README.md) to choose the appropriate
+checks. Do not run acquisition or overwrite frozen outputs to replace a
+missing input.
 
 ## Navigate
 

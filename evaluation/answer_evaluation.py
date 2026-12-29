@@ -1,10 +1,11 @@
 """Check exact evidence selection and abstention. This does not grade free-form prose."""
+import argparse
 import csv
 import io
 import json
 from pathlib import Path
 
-from budget_intelligence.answers import Assistant
+from budget_intelligence.answers import DEFAULT_METHOD, METHODS, Assistant
 from budget_intelligence.retrieval import CONTRACT, verified_text
 from .challenge import DIGEST
 
@@ -31,10 +32,13 @@ def check(assistant, rows):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--method", choices=METHODS, default=DEFAULT_METHOD)
+    args = parser.parse_args()
     lock = json.loads((CONTRACT / "freeze.json").read_text(encoding="utf-8"))
     original = verified_text(CONTRACT / "questions.csv", lock["questions_sha256"])
     challenge = verified_text(Path(__file__).with_name("retrieval_challenge.csv"), DIGEST)
-    assistant = Assistant()
+    assistant = Assistant(args.method)
     report = {key: check(assistant, csv.DictReader(io.StringIO(text)))
               for key, text in (("development", original), ("challenge", challenge))}
     print(json.dumps(report, indent=2))

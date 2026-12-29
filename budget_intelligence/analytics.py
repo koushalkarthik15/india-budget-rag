@@ -117,9 +117,13 @@ def compare(base, current):
     return result
 
 
+class UnsupportedLookup(ValueError):
+    """The question cannot be mapped to one supported observation."""
+
+
 def lookup(records, key):
     if key not in records:
-        raise ValueError("Unsupported scope or missing observation")
+        raise UnsupportedLookup("Unsupported scope or missing observation")
     return records[key]
 
 
@@ -147,7 +151,7 @@ def answer(question):
                                    ("(?:imr|infant mortality)", "infant_mortality", "calendar")):
             if re.fullmatch(prefix + rf"{term} in {kind} year {period}", text):
                 return lookup(indicators(), (scope.state, metric, kind, scope.year))
-    raise ValueError("Specify one supported aggregate and stage or indicator and period type")
+    raise UnsupportedLookup("Specify one supported aggregate and stage or indicator and period type")
 
 
 def main():

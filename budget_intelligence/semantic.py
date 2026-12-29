@@ -1,4 +1,4 @@
-"""Local CPU retrieval. Only canonical document vectors enter FAISS."""
+"""Shared BGE encoding, exact FAISS baseline and reciprocal rank fusion."""
 from pathlib import Path
 
 import numpy as np
@@ -30,22 +30,25 @@ def unit_vectors(values, count):
     return np.ascontiguousarray(vectors / norms)
 
 
+def encode(encoder, inputs):
+    return unit_vectors(encoder.encode(inputs, convert_to_numpy=True,
+                                       show_progress_bar=False), len(inputs))
+
+
 class SemanticIndex:
     def __init__(self, corpus, encoder):
         from faiss import IndexFlatIP
 
         self.keys = tuple(corpus.keys)
         self.encoder = encoder
-        documents = self.encode(list(corpus.texts))
-        self.index = IndexFlatIP(documents.shape[1])
-        self.index.add(documents)
-
-    def encode(self, inputs):
-        return unit_vectors(self.encoder.encode(inputs, convert_to_numpy=True,
-                                                show_progress_bar=False), len(inputs))
+        self.documents = encode(encoder, list(corpus.texts))
+        self.index = IndexFlatIP(self.documents.shape[1])
+        self.index.add(self.documents)
 
     def scores(self, question):
-        query = self.encode([QUERY_PREFIX + question])
+        return self.search(encode(self.encoder, [QUERY_PREFIX + question]))
+
+    def search(self, query):
         distances, positions = self.index.search(query, len(self.keys))
         return {self.keys[i]: float(score)
                 for i, score in zip(positions[0], distances[0], strict=True)}

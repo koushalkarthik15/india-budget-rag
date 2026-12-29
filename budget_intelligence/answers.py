@@ -7,6 +7,8 @@ from . import analytics
 from .retrieval import CONTRACT, LexicalIndex, normalize, plan, tokens
 
 REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+DEFAULT_METHOD = "chroma"
+METHODS = ("chroma", "semantic", "bm25")
 SCOPE_WORDS = set("""health education agriculture school government document speech budget
     policy objective strategy goal priority priorities description audit guidance programme
     demand listing page physical subhead listed list nhm""".split())
@@ -61,7 +63,7 @@ def abstain(reason):
 def structured(question, route):
     try:
         row = analytics.answer(question)
-    except ValueError:
+    except analytics.UnsupportedLookup:
         return abstain("Unable to verify this exact scope, stage or observation period.")
     if route == "sql":
         group = {"education_group": "education including sports, art and culture",
@@ -77,7 +79,9 @@ def structured(question, route):
 
 
 class Assistant:
-    def __init__(self, method="semantic", *, gemini=False):
+    def __init__(self, method=DEFAULT_METHOD, *, gemini=False):
+        if method not in METHODS:
+            raise ValueError("Unknown retrieval method")
         self.gemini = gemini
         self.method = method
         self.index = None
@@ -92,12 +96,23 @@ class Assistant:
         else:
             from .semantic import SemanticIndex, local_encoder
             if self.dense is None:
-                encoder, _ = local_encoder(REVISION)
-                self.dense = SemanticIndex(self.index, encoder)
-            scores = self.dense.scores(question)
+                encoder, revision = local_encoder(REVISION)
+                if self.method == "chroma":
+                    from .chroma import ChromaIndex
+                    self.dense = ChromaIndex(self.index, encoder, revision)
+                else:
+                    self.dense = SemanticIndex(self.index, encoder)
+            if self.method == "chroma":
+                scores = self.dense.scores(question, scope)
+                eligible = {r["canonical_alias"] for r in self.index.candidates(scope)}
+                if set(scores) != eligible:
+                    raise ValueError("Chroma candidates disagree with the frozen citation scope")
+            else:
+                scores = self.dense.scores(question)
         return self.index.candidates(scope, scores)
 
-    def answer(self, question):
+    def answer(self, question, *, gemini=None):
+        use_gemini = self.gemini if gemini is None else gemini
         scope = plan(question)
         if scope.route in ("sql", "indicator"):
             return structured(question, scope.route)
@@ -118,7 +133,7 @@ class Assistant:
             citation["archive_sha256"] = row["archive_sha256"]
         result = dict(route="retrieve", label=label, context=row["context"], answer=row["text"],
                       citations=[citation], limitation="Documentary evidence only. Delivery and achievement are unverified.")
-        if self.gemini:
+        if use_gemini:
             from .gemini import select
             status, selection = select(question, row)
             if status == "unsupported":
@@ -133,7 +148,7 @@ class Assistant:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("questions", nargs="+")
-    parser.add_argument("--method", choices=("semantic", "bm25"), default="semantic")
+    parser.add_argument("--method", choices=METHODS, default=DEFAULT_METHOD)
     parser.add_argument("--gemini", action="store_true",
                         help="Send supported narrative questions and passage content to Gemini")
     args = parser.parse_args()

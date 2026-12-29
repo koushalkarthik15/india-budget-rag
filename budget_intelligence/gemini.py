@@ -1,4 +1,4 @@
-"""Opt-in Gemini extractive QA. The model cannot create a citation or replace a fact."""
+"""Opt-in Gemini structured output. Callers validate the permitted selections."""
 import json
 import os
 import re
@@ -18,7 +18,7 @@ SCHEMA = {"type": "object", "properties": {
     "required": ["sentences"]}
 
 
-def select(question, row):
+def request_json(prompt, schema, data):
     config = dotenv_values(Path(".env"), interpolate=False)
     key = os.getenv("GEMINI_API_KEY") or config.get("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL") or config.get("GEMINI_MODEL") or DEFAULT_MODEL
@@ -26,16 +26,10 @@ def select(question, row):
         return "missing_key", None
     if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
         return "invalid_model", None
-    # Preserve audit qualifications and listing names as indivisible evidence.
-    sentences = [row["text"]]
-    if not row["listing_only"] and row["role"] != "audit":
-        sentences = re.split(
-            r"(?<!Govt\.)(?<=[.!?]) +(?=[A-Z])", row["text"])
-    data = dict(question=question, context=row["context"], sentences=sentences)
     payload = {
-        "systemInstruction": {"parts": [{"text": PROMPT}]},
+        "systemInstruction": {"parts": [{"text": prompt}]},
         "contents": [{"role": "user", "parts": [{"text": json.dumps(data)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": SCHEMA},
+        "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema},
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     try:
@@ -48,6 +42,23 @@ def select(question, row):
             return "incomplete", None
         parts = candidate["content"]["parts"]
         output = json.loads("".join(part["text"] for part in parts if not part.get("thought")))
+        return ("ok", output) if isinstance(output, dict) else ("invalid_response", None)
+    except requests.RequestException:
+        return "request_failed", None
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return "invalid_response", None
+
+
+def select(question, row):
+    # Preserve audit qualifications and listing names as indivisible evidence.
+    sentences = [row["text"]]
+    if not row["listing_only"] and row["role"] != "audit":
+        sentences = re.split(r"(?<!Govt\.)(?<=[.!?]) +(?=[A-Z])", row["text"])
+    data = dict(question=question, context=row["context"], sentences=sentences)
+    status, output = request_json(PROMPT, SCHEMA, data)
+    if status != "ok":
+        return status, None
+    try:
         indices = output["sentences"]
         if (not isinstance(indices, list) or set(output) != {"sentences"}
                 or any(type(i) is not int or not 0 <= i < len(sentences) for i in indices)
@@ -56,7 +67,5 @@ def select(question, row):
         if not indices:
             return "unsupported", None
         return "selected", " ".join(sentences[indices[0]:indices[-1] + 1])
-    except requests.RequestException:
-        return "request_failed", None
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+    except KeyError:
         return "invalid_response", None
