@@ -13,6 +13,7 @@ apply to every interface.
 | BGE encoding, FAISS and rank fusion | [semantic.py](semantic.py) | [Semantic tests](../tests/test_semantic.py) |
 | Persistent collection and native filters | [chroma.py](chroma.py) | [Chroma tests](../tests/test_chroma.py) |
 | Answer support and optional sentence selection | [answers.py](answers.py), [gemini.py](gemini.py) | [Answer tests](../tests/test_answers.py) |
+| Optional semantic evidence verification | [evidence_verification.py](evidence_verification.py) | [Verifier tests](../tests/test_evidence_verification.py) |
 | Proposed targets, supporting trends and drafts | [okrs.py](okrs.py), [planning.py](planning.py) | [OKR tests](../tests/test_okrs.py), [Planning tests](../tests/test_planning.py) |
 
 ## Request flow
@@ -31,7 +32,12 @@ flowchart TD
     C -->|Amount or indicator| D[Exact structured lookup]
     C -->|Narrative| E[Chroma search and edition resolution]
     C -->|Unsupported| F[Abstain]
-    E --> G{Passage supports request?}
+    E --> VQ{Verify candidates?}
+    VQ -->|No| G{Passage supports request?}
+    VQ -->|Yes| VS[Filter eligible passages and select sentences]
+    VS -->|Unavailable or malformed| G
+    VS -->|Blocked or unsupported| F
+    VS -->|Validated indices| VE[Original cited extract]
     G -->|No| F
     G -->|Yes| H[Cited excerpt or optional Gemini selection]
     B -->|Proposed OKR| I[Validate indicator and compute key result]

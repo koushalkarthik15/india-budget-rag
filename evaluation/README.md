@@ -137,6 +137,38 @@ a rejected plan missing the state. The local report is
 development set and different provider conditions. They cannot isolate
 the effect of each change or establish generalization.
 
+## Narrative evidence verification
+
+[Thirty development cases](narrative_cases.csv) include 20 answerable
+questions and ten scope, delivery or causal challenges. The first command
+uses local Chroma. The second sends questions and eligible passages to
+Gemini, with at most 30 planner requests, 30 planner retries and 30
+verification requests. Charges may apply. Each switch works separately.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m evaluation.narrative_evaluation
+& .\.venv\Scripts\python.exe -B -m evaluation.narrative_evaluation --gemini-planner --verify-evidence
+```
+
+The [runner](narrative_evaluation.py) uses known scope only to measure
+Recall@3. The independent answer path receives the question alone.
+Local baseline results were 20/20 Recall@3, 19/20 narrative routes,
+7/20 supported answers, 7/7 matching citations and 10/10 safe refusals.
+Minimums are 95% recall, 90% positive intent recognition, 80% supported
+answers, 100% citation correctness and 100% unsupported refusal.
+Failures exit 1. A source substring and answer anchor are proxies for
+support. Review qualifications and unsupported claims manually. The set
+includes familiar examples and does not establish generalization.
+
+The first combined live run passed at the minimum supported-answer
+threshold. It selected 16/20 correct extracts with 16/16 correct citations,
+18/20 positive narrative intents, 20/20 known-scope Recall@3 and 10/10
+safe refusals. Three misses involved provider errors (two HTTP 503 and
+one HTTP 429). One had no eligible passage after filtering. This compares
+the combined planner and verifier against the local path, so it cannot
+attribute the gain to either component individually. The local report is
+`docs/narrative-verification-results.json`.
+
 ## Interpretation
 
 The original 33 development questions and freeze manifest are local.

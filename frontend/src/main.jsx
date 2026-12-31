@@ -93,6 +93,11 @@ function Sources({ items = [] }) {
 function App() {
   const questionBox = React.useRef(null);
   const [usePlanner, setPlanner] = useState(false);
+  const [verifyEvidence, setVerifyEvidence] = useState(false);
+  function resetConsent() {
+    setPlanner(false);
+    setVerifyEvidence(false);
+  }
   const [tab, go] = useState(0),
     [menu, toggle] = useState(false),
     [q, set] = useState(""),
@@ -105,18 +110,18 @@ function App() {
       api("health")
         .then((info) => {
           status(info);
-          if (!info.gemini_allowed) setPlanner(false);
+          if (!info.gemini_allowed) resetConsent();
         })
         .catch(() => {
           status(false);
-          setPlanner(false);
+          resetConsent();
         });
     refresh();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
   function navigate(i) {
-    setPlanner(false);
+    resetConsent();
     go(i);
     toggle(false);
   }
@@ -133,7 +138,8 @@ function App() {
     try {
       const body = { question };
       if (usePlanner && health?.gemini_allowed) body.gemini_planner = true;
-      setPlanner(false);
+      if (verifyEvidence && health?.gemini_allowed) body.verify_evidence = true;
+      resetConsent();
       const result = { question, ...(await api("query", body)) };
       save((h) => [result, ...h].slice(0, 8));
       show(result);
@@ -261,11 +267,19 @@ function App() {
                   placeholder="Ask about a state, sector and year…"
                 />
                 {health?.gemini_allowed && (
+                  <>
                   <label className="planner-choice">
                     <input type="checkbox" disabled={busy} checked={usePlanner}
                       onChange={(e) => setPlanner(e.target.checked)} />
                     Send the next question to Google Gemini for query planning
                   </label>
+                  <label className="planner-choice">
+                    <input type="checkbox" disabled={busy} checked={verifyEvidence}
+                      onChange={(e) => setVerifyEvidence(e.target.checked)} />
+                    Let Google Gemini check the next question against up to three
+                    source passages and their context
+                  </label>
+                  </>
                 )}
                 <div className="row">
                   <ShieldCheck size={17} /> Verified sources only
@@ -311,6 +325,17 @@ function App() {
                           : active.planning.status === "ok"
                             ? "Gemini interpreted the question."
                             : "The planner response could not be validated."}
+                      </p>
+                    )}
+                    {active.verification_status && (
+                      <p className="planner-note">
+                        {active.verification_status === "selected"
+                          ? "Gemini selected an extract from the cited source."
+                          : active.verification_status === "blocked"
+                            ? "No eligible passage was sent for verification."
+                            : active.verification_status === "unsupported"
+                              ? "The passages did not support an answer."
+                              : "Verification unavailable. Local evidence checks applied."}
                       </p>
                     )}
                     {active.limitation}

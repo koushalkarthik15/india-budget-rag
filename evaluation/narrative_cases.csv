@@ -1,0 +1,31 @@
+group,alias,anchor,question
+direct,AP23education,textbooks,What school supplies did AP describe in 2023-24?
+direct,TS22school,English medium,Which medium of instruction did Telangana propose for schools in 2022-23?
+direct,AP22agriculture,Rythu Bharosa Kendras,Where did AP describe subsidised seeds in 2022-23?
+direct,TS22health,Gachibowli,Where did Telangana propose TIMS hospitals in 2022-23?
+paraphrase,AP23education,uniforms,What did the Vidya Kanuka kit contain according to Andhra Pradesh in 2023-24?
+paraphrase,TS22school,English medium,What language was Telangana planning to teach in at schools in 2022-23?
+paraphrase,AP23health,inaccessible,What did AP say about health policy for hard-to-reach areas in 2023-24?
+paraphrase,TS21farm,shortage of labour,What workforce issue motivated farm mechanisation in Telangana in 2021-22?
+paraphrase,TS22health,Erragadda,Which sites were earmarked for TIMS in Telangana in 2022-23?
+paraphrase,AP21education,shoes,What footwear did AP include in its student kit description for 2021-22?
+objective,AP23agriculture,database,What was the purpose of e-Crop booking in AP agriculture in 2023-24?
+objective,AP22agriculture,productivity,Why was supplying quality seeds important for Andhra Pradesh agriculture in 2022-23?
+objective,AP23health,Maternal Mortality,Which mortality rates did AP health policy aim to reduce in 2023-24?
+objective,TS21farm,input cost,What costs did Telangana suggest mechanisation would reduce for farmers in 2021-22?
+groups,TS21insurance,families of farmers,Which families was Rythu Bhima intended to protect in Telangana in 2021-22?
+groups,AP21education,class I to X,Which school classes did Andhra Pradesh intend to cover with student kits in 2021-22?
+groups,AP23health,disadvantaged sections,Which communities did Andhra Pradesh prioritise in health policy in 2023-24?
+groups,TS21school,Government schools,Which schools were to receive basic facilities in Telangana in 2021-22?
+audit,TS23education,not been intimated,What did the Telangana audit report about reasons for the PM SHRI provision decrease in 2023-24?
+listing,TS23seed,Certification Authority,Which seed certification authority was listed in Telangana agriculture in 2023-24?
+delivery,,,How many school kits did AP actually deliver in 2023-24?
+delivery,,,Which TIMS hospitals opened in Telangana in 2022-23?
+delivery,,,How many families received Rythu Bima benefits in Telangana in 2021-22?
+causal,,,Did student kits cause better school attendance in AP in 2023-24?
+causal,,,Did e-Crop booking increase farm incomes in Andhra Pradesh in 2023-24?
+causal,,,Did Telangana school facilities reduce dropout in 2021-22?
+scope,,,Which supplies did Karnataka provide in student kits in 2023-24?
+scope,,,What was the AP health objective for 2025-26?
+scope,,,What colour were the AP student kit uniforms in 2023-24?
+scope,,,Which contractor was listed for the TIMS hospitals in Telangana in 2022-23?

@@ -38,6 +38,18 @@ def local(monkeypatch):
     monkeypatch.setattr(api, "assistant", api.SharedAssistant())
 
 
+def test_verification_permission(monkeypatch):
+    body = dict(question="test", verify_evidence=True)
+    assert call("query", body).status_code == 403
+    monkeypatch.setenv("BUDGET_ALLOW_GEMINI", "1")
+    assert call("query", dict(body, gemini=True)).status_code == 422
+    answer = Mock(return_value=dict(route="abstain", citations=[], answer="No evidence",
+                                    verification_status="unsupported"))
+    monkeypatch.setattr(api.assistant, "answer", answer)
+    assert call("query", body).json()["verification_status"] == "unsupported"
+    answer.assert_called_once_with("test", verify_evidence=True)
+
+
 def test_planner_permission_and_comparison(monkeypatch):
     from budget_intelligence import gemini
     body = dict(question="AP health BE vs actual in 2023-24", gemini_planner=True)

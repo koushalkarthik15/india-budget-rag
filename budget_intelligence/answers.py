@@ -115,7 +115,7 @@ class Assistant:
                 scores = self.dense.scores(question)
         return self.index.candidates(scope, scores)
 
-    def planned_answer(self, question, *, gemini=False):
+    def planned_answer(self, question, *, gemini=False, verify_evidence=False):
         from .query_planner import create_query_plan
         status, query, diagnostics = create_query_plan(question)
         fallback = status in {"missing_key", "invalid_model", "request_failed"} or status.startswith("http_")
@@ -124,12 +124,12 @@ class Assistant:
         elif query is None:
             result = abstain("Unable to validate the interpretation. Please rephrase the question.")
         else:
-            result = self.execute_plan(question, query, gemini)
+            result = self.execute_plan(question, query, gemini, verify_evidence)
         result["planning"] = dict(status=status, fallback_used=fallback, **diagnostics,
                                   plan=query.model_dump(exclude_none=True) if query else None)
         return result
 
-    def execute_plan(self, question, query, gemini):
+    def execute_plan(self, question, query, gemini, verify_evidence=False):
         from .query_planner import QUESTIONS, REASONS
         if query.intent == "unsupported":
             return abstain(REASONS[query.reason])
@@ -138,7 +138,7 @@ class Assistant:
                         answer=" ".join(QUESTIONS[field] for field in query.missing_fields))
         if query.intent == "narrative":
             scope = Plan("retrieve", query.state, query.sector, query.year, query.kind)
-            return self.narrative(question, scope, gemini)
+            return self.narrative(question, scope, gemini, verify_evidence)
         indicator = query.intent == "indicator"
         records = analytics.indicators() if indicator else analytics.financial_facts()
         try:
@@ -155,20 +155,32 @@ class Assistant:
         return dict(route="compare", answer="\n".join(lines),
                     citations=[citation for row in rows for citation in row["citations"]])
 
-    def answer(self, question, *, gemini=None):
+    def answer(self, question, *, gemini=None, verify_evidence=False):
         use_gemini = self.gemini if gemini is None else gemini
         scope = plan(question)
         if scope.route in ("sql", "indicator"):
             return structured(question, scope.route)
         if scope.route != "retrieve":
             return abstain("No supported single scope or evidence type for this request.")
-        return self.narrative(question, scope, use_gemini)
+        return self.narrative(question, scope, use_gemini, verify_evidence)
 
-    def narrative(self, question, scope, use_gemini):
+    def narrative(self, question, scope, use_gemini, verify_evidence=False):
         hits = self.search(question, scope)
-        if not hits or not supported(question, hits[0]):
+        if verify_evidence:
+            from .evidence_verification import permitted, verify
+            from .retrieval import eligible
+            status, row, extract = verify(question, scope, hits)
+            if row is None:
+                refusal = abstain("No verified extract is available for this request.")
+                if (status in {"blocked", "unsupported"} or not hits
+                        or not eligible(hits[0], scope) or not permitted(question, hits[0])
+                        or not supported(question, hits[0])):
+                    return dict(refusal, verification_status=status)
+                row = hits[0]
+        elif not hits or not supported(question, hits[0]):
             return abstain("The approved passages do not establish the requested detail.")
-        row = hits[0]
+        else:
+            row = hits[0]
         label = ("Listing only" if row["listing_only"] else
                  "Audit observation" if row["role"] == "audit" else
                  "Archived guidance" if row["archive_member"] else
@@ -180,7 +192,11 @@ class Assistant:
             citation["archive_sha256"] = row["archive_sha256"]
         result = dict(route="retrieve", label=label, context=row["context"], answer=row["text"],
                       citations=[citation], limitation="Documentary evidence only. Delivery and achievement are unverified.")
-        if use_gemini:
+        if verify_evidence:
+            result["verification_status"] = status
+            if extract:
+                result.update(passage=row["text"], answer=extract)
+        elif use_gemini:
             from .gemini import select
             status, selection = select(question, row)
             if status == "unsupported":
@@ -198,13 +214,17 @@ def main():
     parser.add_argument("--method", choices=METHODS, default=DEFAULT_METHOD)
     parser.add_argument("--gemini-planner", action="store_true",
                         help="Send each question to Gemini for intent extraction")
-    parser.add_argument("--gemini", action="store_true",
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--verify-evidence", action="store_true",
+                           help="Share the question and up to three passages with Gemini")
+    selection.add_argument("--gemini", action="store_true",
                         help="Send supported narrative questions and passage content to Gemini")
     args = parser.parse_args()
     assistant = Assistant(args.method, gemini=args.gemini)
     for question in args.questions:
         ask = assistant.planned_answer if args.gemini_planner else assistant.answer
-        print(json.dumps(dict(question=question, **ask(question, gemini=args.gemini)), indent=2))
+        result = ask(question, gemini=args.gemini, verify_evidence=args.verify_evidence)
+        print(json.dumps(dict(question=question, **result), indent=2))
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ class Question(Inputs):
     question: str = Field(min_length=1, max_length=1000)
     gemini: StrictBool = False
     gemini_planner: StrictBool = False
+    verify_evidence: StrictBool = False
 
 
 class Proposal(Inputs):
@@ -108,6 +109,7 @@ class Answer(BaseModel):
     route: Literal["sql", "indicator", "retrieve", "abstain", "compare", "clarify"]
     missing_fields: list[str] | None = None
     planning: dict | None = None
+    verification_status: str | None = None
     answer: str
     citations: list[dict]
     label: str | None = None
@@ -245,7 +247,12 @@ def comparison(q: Annotated[Comparison, Query()]):
 @app.post("/api/query", response_model=Answer, response_model_exclude_unset=True)
 def query(body: Question):
     """Answer a single question. Unsupported claims return an abstention."""
-    allow_generation(body.gemini or body.gemini_planner)
+    allow_generation(body.gemini or body.gemini_planner or body.verify_evidence)
+    if body.verify_evidence:
+        if body.gemini:
+            raise HTTPException(422, "Choose one passage selection method.")
+        ask = assistant.planned_answer if body.gemini_planner else assistant.answer
+        return ask(body.question, verify_evidence=True)
     if body.gemini_planner:
         return assistant.planned_answer(body.question, gemini=body.gemini)
     return assistant.answer(body.question, gemini=body.gemini)

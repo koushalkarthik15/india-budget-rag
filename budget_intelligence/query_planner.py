@@ -24,6 +24,9 @@ indicator: state, metric and year only. infant_mortality (IMR) uses calendar
 2021-22 to 2023-24. Always include year, even for a named crop or school year.
 Never convert between period types. Do not add sector to indicator plans.
 narrative: state, sector, year and kind (description, listing or audit).
+Policy purposes, proposed actions, programme contents and intended groups
+are descriptions. A named scheme is valid for these questions, including
+farmer insurance under agriculture. Distinguish intent from actual delivery.
 clarify: only missing_fields for missing state, year, sector or financial stage.
 Do not include known fields. Spent implies actual so stage is known.
 unsupported: only reason. Reject out-of-scope or mixed coverage, district or

@@ -275,6 +275,24 @@ errors use the offline router. HTTP 429 gets one retry after three seconds
 before fallback. Invalid plans abstain. The separate
 `gemini` option below enables an additional narrative selection call.
 
+## Optional narrative verification
+
+Ask Atlas has a second one-question opt-in. It shares the question and up
+to three eligible passages with their editorial context and roles with
+Google Gemini. This works independently of planner consent. Use only with
+material suitable for external processing. Both controls default to off.
+The API requires server permission and `verify_evidence: true` on the
+query. Do not combine it with the older `gemini` sentence selector.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m budget_intelligence.answers --verify-evidence "What was the purpose of e-Crop booking in AP agriculture in 2023-24?"
+```
+
+The model selects a source and sentence indices. Python returns the
+original extract and citation. An explicit unsupported decision abstains.
+On verifier failure, only a locally supported first passage can be shown.
+If planning fails over to the offline router, processing stays local.
+
 ## Optional Gemini selection
 
 For Gemini, copy .env.example to .env if missing and set GEMINI_API_KEY

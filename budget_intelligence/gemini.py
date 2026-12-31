@@ -49,11 +49,16 @@ def request_json(prompt, schema, data):
         return "invalid_response", None
 
 
-def select(question, row):
+def source_sentences(row):
     # Preserve audit qualifications and listing names as indivisible evidence.
     sentences = [row["text"]]
     if not row["listing_only"] and row["role"] != "audit":
         sentences = re.split(r"(?<!Govt\.)(?<=[.!?]) +(?=[A-Z])", row["text"])
+    return sentences
+
+
+def select(question, row):
+    sentences = source_sentences(row)
     data = dict(question=question, context=row["context"], sentences=sentences)
     status, output = request_json(PROMPT, SCHEMA, data)
     if status != "ok":
