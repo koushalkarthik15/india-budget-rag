@@ -31,7 +31,11 @@ Sources to check the evidence. Recent questions last until reload. OKR
 studio drafts proposals for human review. Ask Atlas defaults to local routing.
 When the server allows Gemini, check the planning box to share the next
 question with Google. It resets after submission, including example clicks.
-For a clarification, edit the full question and opt in again if desired.
+When the context strip appears, reply with the missing field or change one
+detail. Try “How much did Telangana spend on education?”, then “2023-24”,
+then “Compare that with Andhra Pradesh”. These turns work offline.
+Clear context or start a new question to reset. Clicking a previous result
+restores its scope. The browser keeps recent results in memory until reload.
 Vite proxies `/api` to localhost port 8000 during development.
 For a static build, run `npm.cmd run build` and serve `dist` behind a
 server that forwards the same API path.
@@ -267,8 +271,12 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/query -ContentType
 ```
 
 The response includes `planning.status`, `planning.fallback_used` and the
-validated plan if available. Clarifications list missing fields. Submit a
-complete question next time because the API has no conversation memory.
+validated plan if available. Clarifications list missing fields. For
+stateless conversation, include `"follow_up": null` on the first query,
+then pass the returned `follow_up` object on the next turn. Omitting the
+field preserves single-turn routing. If no scope is returned, submit a
+complete question. Recognized short replies are resolved locally even
+when planning is enabled. No prior messages are sent to the model.
 Comparison lines show two observations and the percentage change relative
 to the first when defined. Missing credentials, network failures and HTTP
 errors use the offline router. HTTP 429 gets one retry after three seconds
@@ -290,7 +298,8 @@ query. Do not combine it with the older `gemini` sentence selector.
 
 The model selects a source and sentence indices. Python returns the
 original extract and citation. An explicit unsupported decision abstains.
-On verifier failure, only a locally supported first passage can be shown.
+On verifier failure, the first locally supported passage among the top
+three eligible candidates can be shown.
 If planning fails over to the offline router, processing stays local.
 
 ## Optional Gemini selection

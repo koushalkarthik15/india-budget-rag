@@ -4,7 +4,7 @@ import json
 import re
 
 from . import analytics
-from .retrieval import CONTRACT, LexicalIndex, Plan, normalize, plan, tokens
+from .retrieval import CONTRACT, LexicalIndex, Plan, eligible, normalize, plan, tokens
 
 REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 DEFAULT_METHOD = "chroma"
@@ -34,7 +34,11 @@ RELATED = {
 
 def supported(question, row):
     """Conservative vocabulary check, never a proof of entailment."""
+    from .evidence_verification import permitted
+    if not permitted(question, row):
+        return False
     text = normalize(question)
+    text = re.sub(r"\b(?:were|was) to receive\b", "intended", text)
     if re.search(r"\b(how many|how much|when|why did .*achieve|cost|paid|rupees|percent|"
                  r"million|lakh|beneficiaries|causal|effect|success|completed|current|today)\b|[\u20b9%]", text):
         return False
@@ -70,16 +74,19 @@ def structured(question, route):
 
 def format_record(row, route):
     if route == "sql":
+        follow_up = dict(state=row["state"], year=row["fy"], stage=row["stage"],
+                         sector=row["sector"].split("_")[0])
         group = {"education_group": "education including sports, art and culture",
                  "health_family": "health and family welfare",
                  "agriculture_allied": "agriculture and allied activities"}[row["sector"]]
         statement = (f"{row['state']} FY {row['fy']} {group} ({row['stage']}, excluding loans) "
                      f"was INR {row['crore']} crore.")
     else:
+        follow_up = dict(state=row["state"], metric=row["metric"], year=row["period"])
         statement = (f"{row['state']} {row['metric'].replace('_', ' ')} in {row['period_type']} "
                      f"year {row['period']} was {row['value']} {row['unit'].replace('_', ' ')}. "
                      "Official achievement is unknown.")
-    return dict(route=route, answer=statement, citations=row["citations"])
+    return dict(route=route, answer=statement, citations=row["citations"], follow_up=follow_up)
 
 
 class Assistant:
@@ -97,6 +104,12 @@ class Assistant:
             self.index = LexicalIndex.frozen(lock)
         if self.method == "bm25":
             scores = self.index.scores(question)
+            # Only expand empty lexical searches. Check the original question
+            # against each candidate later, never the expanded search text.
+            if not self.index.candidates(scope, scores):
+                related = {word for term in tokens(question) for word in RELATED.get(term, ())}
+                if related:
+                    scores = self.index.scores(question + " " + " ".join(sorted(related)))
         else:
             from .semantic import SemanticIndex, local_encoder
             if self.dense is None:
@@ -165,22 +178,21 @@ class Assistant:
         return self.narrative(question, scope, use_gemini, verify_evidence)
 
     def narrative(self, question, scope, use_gemini, verify_evidence=False):
-        hits = self.search(question, scope)
+        hits = [r for r in self.search(question, scope) if eligible(r, scope)][:3]
+        row = None
         if verify_evidence:
-            from .evidence_verification import permitted, verify
-            from .retrieval import eligible
+            from .evidence_verification import verify
             status, row, extract = verify(question, scope, hits)
-            if row is None:
-                refusal = abstain("No verified extract is available for this request.")
-                if (status in {"blocked", "unsupported"} or not hits
-                        or not eligible(hits[0], scope) or not permitted(question, hits[0])
-                        or not supported(question, hits[0])):
-                    return dict(refusal, verification_status=status)
-                row = hits[0]
-        elif not hits or not supported(question, hits[0]):
-            return abstain("The approved passages do not establish the requested detail.")
-        else:
-            row = hits[0]
+            if status in {"blocked", "unsupported", "no_candidates"}:
+                return dict(abstain("No verified extract is available for this request."),
+                            verification_status=status)
+        if row is None:
+            row = next((hit for hit in hits if supported(question, hit)), None)
+        if row is None:
+            refusal = abstain("The approved passages do not establish the requested detail.")
+            if verify_evidence:
+                refusal["verification_status"] = status
+            return refusal
         label = ("Listing only" if row["listing_only"] else
                  "Audit observation" if row["role"] == "audit" else
                  "Archived guidance" if row["archive_member"] else

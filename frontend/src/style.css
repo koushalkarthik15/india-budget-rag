@@ -333,6 +333,22 @@ section p {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+.follow-up {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  background: #edf3ea;
+  color: #285344;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.follow-up button {
+  color: inherit;
+  text-decoration: underline;
+}
 .planner-choice, .planner-note {
   font-size: 13px;
   line-height: 1.5;

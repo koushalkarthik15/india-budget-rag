@@ -136,14 +136,14 @@ function App() {
     show(null);
     set(question);
     try {
-      const body = { question };
+      const body = { question, follow_up: active?.follow_up ?? null };
       if (usePlanner && health?.gemini_allowed) body.gemini_planner = true;
       if (verifyEvidence && health?.gemini_allowed) body.verify_evidence = true;
       resetConsent();
       const result = { question, ...(await api("query", body)) };
       save((h) => [result, ...h].slice(0, 8));
       show(result);
-      set(result.route === "clarify" ? question : "");
+      set(result.route === "clarify" && !result.follow_up ? question : "");
     } catch (e) {
       show({ error: e.message });
     } finally {
@@ -191,7 +191,7 @@ function App() {
               onClick={() => {
                 navigate(0);
                 show(r);
-                set(r.route === "clarify" ? r.question : "");
+                set(r.route === "clarify" && !r.follow_up ? r.question : "");
               }}
             >
               <span>{r.question}</span>
@@ -247,6 +247,12 @@ function App() {
                   ask(q);
                 }}
               >
+                {active?.follow_up && (
+                  <div className="follow-up">
+                    <span>Following up on {Object.values(active.follow_up).filter(Boolean).join(" · ").replaceAll("_", " ")}</span>
+                    <button type="button" onClick={reset}>Clear context</button>
+                  </div>
+                )}
                 <textarea
                   ref={questionBox}
                   aria-label="Budget question"
@@ -264,7 +270,9 @@ function App() {
                       ask(q);
                     }
                   }}
-                  placeholder="Ask about a state, sector and year…"
+                  placeholder={active?.follow_up
+                    ? active.route === "clarify" ? "Enter the missing detail…" : "Try “What about 2022-23?” or ask a new question…"
+                    : "Ask about a state, sector and year…"}
                 />
                 {health?.gemini_allowed && (
                   <>
@@ -315,7 +323,7 @@ function App() {
                     <p className="answer-text">{active.answer}</p>
                     {active.route === "clarify" && (
                       <button className="primary" onClick={() => questionBox.current.focus()}>
-                        Edit the full question above
+                        {active.follow_up ? "Reply above" : "Edit the full question above"}
                       </button>
                     )}
                     {active.planning && (
@@ -331,6 +339,8 @@ function App() {
                       <p className="planner-note">
                         {active.verification_status === "selected"
                           ? "Gemini selected an extract from the cited source."
+                          : active.verification_status === "no_candidates"
+                            ? "No matching passage was found for this scope."
                           : active.verification_status === "blocked"
                             ? "No eligible passage was sent for verification."
                             : active.verification_status === "unsupported"

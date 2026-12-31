@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from . import analytics, okrs
 from .answers import Assistant
+from .conversation import FollowUp, resolve
 from .retrieval import CONTRACT, LexicalIndex
 
 State = Literal["AP", "TS"]
@@ -51,6 +52,7 @@ class Comparison(Inputs):
 
 
 class Question(Inputs):
+    follow_up: FollowUp | None = None
     question: str = Field(min_length=1, max_length=1000)
     gemini: StrictBool = False
     gemini_planner: StrictBool = False
@@ -106,6 +108,7 @@ class Difference(BaseModel):
 
 
 class Answer(BaseModel):
+    follow_up: FollowUp | None = None
     route: Literal["sql", "indicator", "retrieve", "abstain", "compare", "clarify"]
     missing_fields: list[str] | None = None
     planning: dict | None = None
@@ -248,9 +251,13 @@ def comparison(q: Annotated[Comparison, Query()]):
 def query(body: Question):
     """Answer a single question. Unsupported claims return an abstention."""
     allow_generation(body.gemini or body.gemini_planner or body.verify_evidence)
+    if body.gemini and body.verify_evidence:
+        raise HTTPException(422, "Choose one passage selection method.")
+    if "follow_up" in body.model_fields_set:
+        local = resolve(body.question, body.follow_up, assistant)
+        if local:
+            return local
     if body.verify_evidence:
-        if body.gemini:
-            raise HTTPException(422, "Choose one passage selection method.")
         ask = assistant.planned_answer if body.gemini_planner else assistant.answer
         return ask(body.question, verify_evidence=True)
     if body.gemini_planner:

@@ -25,6 +25,16 @@ def normalize(text):
     return unicodedata.normalize("NFKC", text).casefold().replace("bhima", "bima")
 
 
+def asks_for_delivery(question):
+    """Distinguish a request for evidence of delivery from stated intent."""
+    text = normalize(question)
+    if re.search(r"\b(actually|already|received|delivered|implemented|distributed|opened)\b", text):
+        return True
+    return bool(re.search(r"\b(did|does|do)\b[^?!.]*?\b(provide|receive|deliver|distribute|"
+                          r"implement|open|introduce|supply|build|launch)\b", text)
+                and not re.search(r"\b(plan|propose|intend|aim|want|promise|describe|suggest)\b", text))
+
+
 def tokens(text):
     words = re.findall(r"[a-z]+|\d+", normalize(text))
     # Collapse regular English plurals without stripping acronyms like TIMS.

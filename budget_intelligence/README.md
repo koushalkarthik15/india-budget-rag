@@ -7,6 +7,7 @@ apply to every interface.
 | Behavior | Implementation | Focused checks |
 | --- | --- | --- |
 | HTTP inputs, errors and Gemini permission | [api.py](api.py) | [API tests](../tests/test_api.py) |
+| Stateless financial and indicator replies | [conversation.py](conversation.py) | [Conversation tests](../tests/test_conversation.py) |
 | Opt-in interpretation and scope checks | [query_planner.py](query_planner.py) and [answers.py](answers.py) | [Planner tests](../tests/test_query_planner.py) |
 | Financial stages, comparisons and indicator periods | [analytics.py](analytics.py) | [Analytics tests](../tests/test_analytics.py) |
 | Intent, eligible roles and edition resolution | [retrieval.py](retrieval.py) | [Retrieval tests](../tests/test_retrieval.py) |
@@ -21,7 +22,11 @@ apply to every interface.
 ```mermaid
 flowchart TD
     A[API or CLI] --> B{Request}
-    B -->|Question| P{Planning enabled?}
+    B -->|Question| T{Recognized local turn?}
+    T -->|Missing detail| Q
+    T -->|Structured reply| D
+    T -->|Compare| M
+    T -->|Fresh single turn| P{Planning enabled?}
     P -->|No or provider unavailable| C{Local route}
     P -->|Yes| V{Validate Gemini plan}
     V -->|Invalid or unsupported| F
@@ -64,6 +69,23 @@ plans must still pass the same consistency checks. Inspect
 `planning.adjusted_fields`, `planning.reason` and `planning.attempts`
 to diagnose a response. A rate limit gets a single three-second wait
 and retry. This bounds delay but cannot resolve exhausted daily quotas.
+
+### Follow-ups and evidence boundaries
+
+Only the client holds scope. The API validates state, year, sector, stage
+or metric and re-reads evidence on each lookup. Recognized fragments
+replace one field. Full questions route independently. Comparisons,
+refusals and narrative extracts end inheritance. Short replies cover
+structured records and a limited set of clarification templates. This
+does not resolve arbitrary pronouns or multi-document questions.
+
+For empty BM25 searches the assistant retries with existing vocabulary
+bridges. Raw index scoring remains unchanged. The original question drives
+delivery and eligibility checks. Local selection considers up to three
+eligible hits. A request for actual delivery cannot be answered by a
+description of intended provision. These language rules are conservative
+heuristics. Verification distinguishes an empty candidate set from a
+blocked request and an explicit unsupported decision.
 
 ## Change safely
 
