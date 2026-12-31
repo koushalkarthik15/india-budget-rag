@@ -23,6 +23,16 @@ import {
 import City from "./City";
 import "./style.css";
 
+import ProposalStudio from "./ProposalStudio";
+
+function PlanLinks({ choices, open }) {
+  if (!choices?.length) return null;
+  return <div className="plan-links">
+    {choices.map((scope) => <button key={scope.state} onClick={() => open(scope)}>
+      Plan an OKR · {states[scope.state]} <ArrowUpRight size={16} />
+    </button>)}
+  </div>;
+}
 const tabs = [
   ["Ask Atlas", MessagesSquare],
   ["Budget overview", ChartColumn],
@@ -91,6 +101,11 @@ function Sources({ items = [] }) {
   );
 }
 function App() {
+  const [planningScope, setPlanningScope] = useState(null);
+  function openStudio(scope) {
+    navigate(3);
+    setPlanningScope(scope);
+  }
   const questionBox = React.useRef(null);
   const [usePlanner, setPlanner] = useState(false);
   const [verifyEvidence, setVerifyEvidence] = useState(false);
@@ -121,6 +136,7 @@ function App() {
     return () => window.removeEventListener("focus", refresh);
   }, []);
   function navigate(i) {
+    setPlanningScope(null);
     resetConsent();
     go(i);
     toggle(false);
@@ -350,6 +366,7 @@ function App() {
                     )}
                     {active.limitation}
                     <Sources items={active.citations} />
+                    <PlanLinks choices={active.planning_scopes} open={openStudio} />
                   </section>
                 )}
               </div>
@@ -380,19 +397,19 @@ function App() {
               </p>
             </>
           ) : (
-            <Workspace key={tab} tab={tab} />
+            <Workspace key={tab + JSON.stringify(planningScope)} tab={tab}
+              scope={planningScope} openStudio={openStudio} allowed={health?.gemini_allowed} />
           )}
         </article>
       </main>
     </div>
   );
 }
-function Workspace({ tab }) {
-  const [state, S] = useState("AP"),
-    [sector, C] = useState("health"),
+function Workspace({ tab, scope, openStudio, allowed }) {
+  const [state, S] = useState(scope?.state || "AP"),
+    [sector, C] = useState(scope?.sector || "health"),
     [rows, R] = useState([]),
     [error, E] = useState(""),
-    [proposal, P] = useState(null),
     [pending, B] = useState(false);
   useEffect(() => {
     let stale = false;
@@ -410,28 +427,6 @@ function Workspace({ tab }) {
       stale = true;
     };
   }, [sector, tab]);
-  async function draft(e) {
-    e.preventDefault();
-    const fields = Object.fromEntries(new FormData(e.currentTarget));
-    B(true);
-    P(null);
-    E("");
-    try {
-      P(
-        await api("okrs", {
-          state,
-          sector,
-          ...fields,
-          contextual: true,
-          improvement: fields.improvement || null,
-        }),
-      );
-    } catch (err) {
-      E(err.message);
-    } finally {
-      B(false);
-    }
-  }
   const filtered = rows.filter((r) =>
     tab === 2
       ? r.stage === "actual"
@@ -450,7 +445,6 @@ function Workspace({ tab }) {
             disabled={pending}
             onChange={(e) => {
               S(e.target.value);
-              P(null);
             }}
           >
             {Object.entries(states).map(([k, v]) => (
@@ -466,7 +460,6 @@ function Workspace({ tab }) {
           disabled={pending}
           onChange={(e) => {
             C(e.target.value);
-            P(null);
           }}
         >
           {sectors.map((s) => (
@@ -521,6 +514,8 @@ function Workspace({ tab }) {
           </section>
         </>
       )}
+      {tab < 3 && filtered.length > 0 && <PlanLinks open={openStudio}
+        choices={(tab === 2 ? Object.keys(states) : [state]).map(state => ({ state, sector }))} />}
       {tab === 4 && (
         <>
           <p>Document coverage by year. Listings confirm presence only.</p>
@@ -537,57 +532,9 @@ function Workspace({ tab }) {
         </>
       )}
       {tab === 3 && (
-        <>
-          <form onSubmit={draft} onChange={() => P(null)} key={sector}>
-            <fieldset disabled={pending}>
-              <label>
-                Proposed{" "}
-                {sector === "health"
-                  ? "calendar"
-                  : sector === "education"
-                    ? "school"
-                    : "crop"}{" "}
-                year
-                <input
-                  required
-                  name="target_period"
-                  defaultValue={sector === "health" ? "2028" : "2027-28"}
-                />
-              </label>
-              <label>
-                Relative improvement (%)
-                <input
-                  name="improvement"
-                  type="number"
-                  min="0.0001"
-                  max="100"
-                  step="any"
-                  placeholder="Optional"
-                />
-              </label>
-              <button className="primary">
-                {pending ? "Preparing…" : "Draft proposal"}
-              </button>
-            </fieldset>
-          </form>
-          {proposal && (
-            <section>
-              <small>{proposal.status}</small>
-              <h2>{proposal.objective}</h2>
-              <p>{proposal.key_result}</p>
-              <p>{proposal.proposed_action}</p>
-              <p>Proposed owner · {proposal.proposed_owner}</p>
-              <p>{proposal.measurement}</p>
-              <p>
-                Baseline · {proposal.baseline.period} ·{" "}
-                {proposal.baseline.value}{" "}
-                {proposal.baseline.unit.replaceAll("_", " ")}
-              </p>
-              {proposal.limitation}
-              <Sources items={proposal.baseline.citations} />
-            </section>
-          )}
-        </>
+        <ProposalStudio key={state + sector} state={state} sector={sector}
+          initialPeriod={scope?.state === state && scope?.sector === sector ? scope.baseline_period : null}
+          allowed={allowed} api={api} Sources={Sources} pending={pending} setPending={B} />
       )}
     </>
   );

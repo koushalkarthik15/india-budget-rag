@@ -94,6 +94,27 @@ narrative request may take longer while the cached model loads.
 
 ## Generate a proposed OKR
 
+In Ask Atlas, try “What was Telangana rice yield in crop year 2022-23?”
+and choose **Plan an OKR**. An indicator answer carries its verified
+reporting period into the baseline selector. Financial and narrative
+answers carry state and sector only. The studio initially selects the
+latest indicator in that case. Interstate comparisons offer both states
+separately. The budget overview and comparison views also open the studio.
+
+Review actual spending and outcomes on their own reporting calendars.
+Expand any period for citations. Policy background uses a matching
+latest-year sector passage when available, which can differ from the
+original answer. Missing background does not establish that a policy
+was absent. Choose a future period and planning focus. Leaving the
+relative improvement blank keeps the numeric target open. Every draft
+is a proposal requiring review. Changing inputs clears the draft.
+
+The preview uses `GET /api/planning-evidence?state=TS&sector=agriculture`
+locally. Drafting uses `POST /api/okrs` with contextual evidence. The
+optional Gemini drafting checkbox applies to one proposal only and is
+independent of Ask Atlas permissions. No original question or chat history
+is sent for drafting.
+
 Use AP or TS, one supported sector and a proposed reporting period later
 than the available observations. Health uses calendar years, education
 school years and agriculture crop years. The latest verified observation

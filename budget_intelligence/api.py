@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from . import analytics, okrs
+from . import analytics, okrs, planning
 from .answers import Assistant
 from .conversation import FollowUp, resolve
 from .retrieval import CONTRACT, LexicalIndex
@@ -107,7 +107,17 @@ class Difference(BaseModel):
     execution_percent: Decimal | None = None
 
 
+class PlanningScope(Inputs):
+    state: State
+    sector: Sector
+
+
+class PlanningChoice(PlanningScope):
+    baseline_period: Period | None = None
+
+
 class Answer(BaseModel):
+    planning_scopes: list[PlanningChoice] | None = None
     follow_up: FollowUp | None = None
     route: Literal["sql", "indicator", "retrieve", "abstain", "compare", "clarify"]
     missing_fields: list[str] | None = None
@@ -155,7 +165,8 @@ async def check_parameters(request: Request):
     params = request.query_params
     if len(params.multi_items()) != len(params):
         raise HTTPException(422, "Supply each filter once.")
-    if params and request.url.path not in ("/api/finance", "/api/outcomes", "/api/comparison"):
+    if params and request.url.path not in ("/api/finance", "/api/outcomes", "/api/comparison",
+                                          "/api/planning-evidence"):
         raise HTTPException(422, "This endpoint does not accept URL filters.")
 
 
@@ -263,6 +274,14 @@ def query(body: Question):
     if body.gemini_planner:
         return assistant.planned_answer(body.question, gemini=body.gemini)
     return assistant.answer(body.question, gemini=body.gemini)
+
+
+@app.get("/api/planning-evidence")
+def planning_evidence(scope: Annotated[PlanningScope, Query()]):
+    """Preview the same local series and sector background used for contextual proposals."""
+    observations = [r for r in analytics.indicators().values()
+                    if r["state"] == scope.state and r["sector"] == scope.sector]
+    return planning.context(scope.state, scope.sector, observations, assistant=assistant)
 
 
 @app.post("/api/okrs", response_model=ProposedOKR, response_model_exclude_unset=True)

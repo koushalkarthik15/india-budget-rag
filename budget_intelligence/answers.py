@@ -86,7 +86,11 @@ def format_record(row, route):
         statement = (f"{row['state']} {row['metric'].replace('_', ' ')} in {row['period_type']} "
                      f"year {row['period']} was {row['value']} {row['unit'].replace('_', ' ')}. "
                      "Official achievement is unknown.")
-    return dict(route=route, answer=statement, citations=row["citations"], follow_up=follow_up)
+    scope = dict(state=row["state"], sector=row["sector"].split("_")[0])
+    if route == "indicator":
+        scope["baseline_period"] = row["period"]
+    return dict(route=route, answer=statement, citations=row["citations"], follow_up=follow_up,
+                planning_scopes=[scope])
 
 
 class Assistant:
@@ -166,6 +170,8 @@ class Assistant:
         if percent is not None:
             lines.append(f"Second relative to first: {percent:+.2f}%.")
         return dict(route="compare", answer="\n".join(lines),
+                    planning_scopes=[dict(state=s, sector=query.sector)
+                                     for s in dict.fromkeys(row["state"] for row in rows)],
                     citations=[citation for row in rows for citation in row["citations"]])
 
     def answer(self, question, *, gemini=None, verify_evidence=False):
@@ -203,6 +209,7 @@ class Assistant:
         if row["archive_member"]:
             citation["archive_sha256"] = row["archive_sha256"]
         result = dict(route="retrieve", label=label, context=row["context"], answer=row["text"],
+                      planning_scopes=[dict(state=row["state"], sector=row["sector"])],
                       citations=[citation], limitation="Documentary evidence only. Delivery and achievement are unverified.")
         if verify_evidence:
             result["verification_status"] = status

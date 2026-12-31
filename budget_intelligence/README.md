@@ -19,6 +19,14 @@ apply to every interface.
 
 ## Request flow
 
+Successful answers expose `planning_scopes` for the studio. An indicator
+may include a baseline period. A financial year is never substituted for
+an indicator period. The local preview and contextual proposal both use
+[planning.context](planning.py). The backend rebuilds the evidence at
+submission so the client cannot supply financial values or policy text.
+The studio displays the evidence returned with the draft. See
+[handoff tests](../tests/test_planning_journey.py).
+
 ```mermaid
 flowchart TD
     A[API or CLI] --> B{Request}
