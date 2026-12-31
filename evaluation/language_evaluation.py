@@ -89,13 +89,13 @@ def grade(case, result, refs):
     return None
 
 
-def evaluate(ask):
+def evaluate(ask, metrics=None):
     refs = references()
     groups = {name: dict(passed=0, total=0, minimum_percent=goal)
               for name, goal in TARGETS.items()}
     failures = []
     for case in cases():
-        result = ask(case["question"])
+        result = metrics.measure(ask, case, refs) if metrics else ask(case["question"])
         reason = grade(case, result, refs)
         counts = groups[case["intent"]]
         counts["total"] += 1
@@ -108,9 +108,9 @@ def evaluate(ask):
     return dict(groups=groups, failures=failures, passed=all(g["met"] for g in groups.values()))
 
 
-def local_query(question):
+def local_query(question, *, planner=False):
     request = Request("http://127.0.0.1:8000/api/query",
-                      json.dumps(dict(question=question, gemini=False)).encode(),
+                      json.dumps(dict(question=question, gemini=False, gemini_planner=planner)).encode(),
                       {"Content-Type": "application/json"})
     with urlopen(request, timeout=90) as response:
         return json.load(response)
@@ -118,12 +118,26 @@ def local_query(question):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--gemini-planner", action="store_true",
+                        help="Send all questions to Gemini, with one retry per question on HTTP 429")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--http", action="store_true")
     mode.add_argument("--method", choices=METHODS, default="bm25")
     args = parser.parse_args()
-    ask = local_query if args.http else Assistant(args.method).answer
-    report = evaluate(ask)
+    metrics = None
+    if args.gemini_planner:
+        from .planner_evaluation import PlannerMetrics
+        metrics = PlannerMetrics()
+    if args.http:
+        def ask(question):
+            return local_query(question, planner=args.gemini_planner)
+    else:
+        assistant = Assistant(args.method)
+        ask = assistant.planned_answer if metrics else assistant.answer
+    report = evaluate(ask, metrics)
+    if metrics:
+        report["planner"] = metrics.report()
+        report["passed"] &= report["planner"]["passed"]
     print(json.dumps(dict(mode="http" if args.http else args.method, **report), indent=2))
     if not report["passed"]:
         raise SystemExit(1)

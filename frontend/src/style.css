@@ -329,6 +329,26 @@ section p {
   font-size: 17px;
   color: #233c34;
 }
+.answer-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.planner-choice, .planner-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #39594d;
+}
+.planner-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 0 16px;
+  cursor: pointer;
+}
+.planner-choice input {
+  margin: 0;
+  accent-color: #25634d;
+}
 details {
   border-top: 1px solid #e4e6de;
   padding: 14px 0;

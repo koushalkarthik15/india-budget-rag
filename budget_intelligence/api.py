@@ -53,6 +53,7 @@ class Comparison(Inputs):
 class Question(Inputs):
     question: str = Field(min_length=1, max_length=1000)
     gemini: StrictBool = False
+    gemini_planner: StrictBool = False
 
 
 class Proposal(Inputs):
@@ -104,7 +105,9 @@ class Difference(BaseModel):
 
 
 class Answer(BaseModel):
-    route: Literal["sql", "indicator", "retrieve", "abstain"]
+    route: Literal["sql", "indicator", "retrieve", "abstain", "compare", "clarify"]
+    missing_fields: list[str] | None = None
+    planning: dict | None = None
     answer: str
     citations: list[dict]
     label: str | None = None
@@ -242,7 +245,9 @@ def comparison(q: Annotated[Comparison, Query()]):
 @app.post("/api/query", response_model=Answer, response_model_exclude_unset=True)
 def query(body: Question):
     """Answer a single question. Unsupported claims return an abstention."""
-    allow_generation(body.gemini)
+    allow_generation(body.gemini or body.gemini_planner)
+    if body.gemini_planner:
+        return assistant.planned_answer(body.question, gemini=body.gemini)
     return assistant.answer(body.question, gemini=body.gemini)
 
 

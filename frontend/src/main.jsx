@@ -91,6 +91,8 @@ function Sources({ items = [] }) {
   );
 }
 function App() {
+  const questionBox = React.useRef(null);
+  const [usePlanner, setPlanner] = useState(false);
   const [tab, go] = useState(0),
     [menu, toggle] = useState(false),
     [q, set] = useState(""),
@@ -101,13 +103,20 @@ function App() {
   useEffect(() => {
     const refresh = () =>
       api("health")
-        .then(status)
-        .catch(() => status(false));
+        .then((info) => {
+          status(info);
+          if (!info.gemini_allowed) setPlanner(false);
+        })
+        .catch(() => {
+          status(false);
+          setPlanner(false);
+        });
     refresh();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
   function navigate(i) {
+    setPlanner(false);
     go(i);
     toggle(false);
   }
@@ -122,10 +131,13 @@ function App() {
     show(null);
     set(question);
     try {
-      const result = { question, ...(await api("query", { question })) };
+      const body = { question };
+      if (usePlanner && health?.gemini_allowed) body.gemini_planner = true;
+      setPlanner(false);
+      const result = { question, ...(await api("query", body)) };
       save((h) => [result, ...h].slice(0, 8));
       show(result);
-      set("");
+      set(result.route === "clarify" ? question : "");
     } catch (e) {
       show({ error: e.message });
     } finally {
@@ -173,7 +185,7 @@ function App() {
               onClick={() => {
                 navigate(0);
                 show(r);
-                set("");
+                set(r.route === "clarify" ? r.question : "");
               }}
             >
               <span>{r.question}</span>
@@ -230,6 +242,7 @@ function App() {
                 }}
               >
                 <textarea
+                  ref={questionBox}
                   aria-label="Budget question"
                   disabled={busy}
                   maxLength={1000}
@@ -247,6 +260,13 @@ function App() {
                   }}
                   placeholder="Ask about a state, sector and year…"
                 />
+                {health?.gemini_allowed && (
+                  <label className="planner-choice">
+                    <input type="checkbox" disabled={busy} checked={usePlanner}
+                      onChange={(e) => setPlanner(e.target.checked)} />
+                    Send the next question to Google Gemini for query planning
+                  </label>
+                )}
                 <div className="row">
                   <ShieldCheck size={17} /> Verified sources only
                   <button disabled={busy || !q.trim()} className="primary">
@@ -269,6 +289,8 @@ function App() {
                           sql: "Financial record",
                           indicator: "Indicator",
                           retrieve: "Document evidence",
+                          compare: "Spending comparison",
+                          clarify: "More detail needed",
                           abstain: "Evidence unavailable",
                         }[active.route]}
                     </small>
@@ -276,7 +298,21 @@ function App() {
                     {active.context?.map((t) => (
                       <strong key={t}>{t} </strong>
                     ))}
-                    <p>{active.answer}</p>
+                    <p className="answer-text">{active.answer}</p>
+                    {active.route === "clarify" && (
+                      <button className="primary" onClick={() => questionBox.current.focus()}>
+                        Edit the full question above
+                      </button>
+                    )}
+                    {active.planning && (
+                      <p className="planner-note">
+                        {active.planning.fallback_used
+                          ? "Gemini was unavailable. The local router handled this question."
+                          : active.planning.status === "ok"
+                            ? "Gemini interpreted the question."
+                            : "The planner response could not be validated."}
+                      </p>
+                    )}
                     {active.limitation}
                     <Sources items={active.citations} />
                   </section>

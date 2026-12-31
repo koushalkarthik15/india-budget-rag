@@ -28,7 +28,10 @@ npm.cmd run dev
 
 Open the local URL printed by Vite. Try an example in Ask Atlas and expand
 Sources to check the evidence. Recent questions last until reload. OKR
-studio drafts proposals for human review. The UI leaves Gemini disabled.
+studio drafts proposals for human review. Ask Atlas defaults to local routing.
+When the server allows Gemini, check the planning box to share the next
+question with Google. It resets after submission, including example clicks.
+For a clarification, edit the full question and opt in again if desired.
 Vite proxies `/api` to localhost port 8000 during development.
 For a static build, run `npm.cmd run build` and serve `dist` behind a
 server that forwards the same API path.
@@ -248,13 +251,37 @@ median search times were 0.16 ms for FAISS, 5.10 ms for Chroma and
 Chroma passed 33 development and 24 challenge answer checks offline.
 Chroma provides persistent storage while FAISS remains a faster comparison.
 
+## Optional Gemini query planning
+
+Set GEMINI_API_KEY in the local .env. Planning sends the entire question
+to Google before routing, including unsupported and financial requests.
+Only use it with questions suitable for sharing. The API requires the
+server permission above and an explicit `gemini_planner` flag on each request.
+CLI opt-in is independent of the API server.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m budget_intelligence.answers --gemini-planner "How much did Telangana actually spend on healthcare in FY23-24?"
+$body = @{question='Compare AP and Telangana health spending in 2023-24.'; gemini_planner=$true}
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/query -ContentType application/json -Body ($body | ConvertTo-Json)
+```
+
+The response includes `planning.status`, `planning.fallback_used` and the
+validated plan if available. Clarifications list missing fields. Submit a
+complete question next time because the API has no conversation memory.
+Comparison lines show two observations and the percentage change relative
+to the first when defined. Missing credentials, network failures and HTTP
+errors use the offline router. HTTP 429 gets one retry after three seconds
+before fallback. Invalid plans abstain. The separate
+`gemini` option below enables an additional narrative selection call.
+
 ## Optional Gemini selection
 
 For Gemini, copy .env.example to .env if missing and set GEMINI_API_KEY
 locally. GEMINI_MODEL overrides the default. Only opt in for questions
 and excerpts you may send to Google. The command sends the narrative
 question, editorial context and passage sentences. SQL, indicators and
-rejected requests bypass Gemini. The application resolves citation metadata.
+rejected requests bypass sentence selection. The application resolves citation metadata.
 
 ```powershell
 & $py -B -m budget_intelligence.answers --gemini "Where did Telangana propose TIMS hospitals in 2022-23?"

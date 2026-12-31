@@ -4,7 +4,7 @@ import json
 import re
 
 from . import analytics
-from .retrieval import CONTRACT, LexicalIndex, normalize, plan, tokens
+from .retrieval import CONTRACT, LexicalIndex, Plan, normalize, plan, tokens
 
 REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 DEFAULT_METHOD = "chroma"
@@ -65,6 +65,10 @@ def structured(question, route):
         row = analytics.answer(question)
     except analytics.UnsupportedLookup:
         return abstain("Unable to verify this exact scope, stage or observation period.")
+    return format_record(row, route)
+
+
+def format_record(row, route):
     if route == "sql":
         group = {"education_group": "education including sports, art and culture",
                  "health_family": "health and family welfare",
@@ -111,6 +115,46 @@ class Assistant:
                 scores = self.dense.scores(question)
         return self.index.candidates(scope, scores)
 
+    def planned_answer(self, question, *, gemini=False):
+        from .query_planner import create_query_plan
+        status, query, diagnostics = create_query_plan(question)
+        fallback = status in {"missing_key", "invalid_model", "request_failed"} or status.startswith("http_")
+        if fallback:
+            result = self.answer(question, gemini=False)
+        elif query is None:
+            result = abstain("Unable to validate the interpretation. Please rephrase the question.")
+        else:
+            result = self.execute_plan(question, query, gemini)
+        result["planning"] = dict(status=status, fallback_used=fallback, **diagnostics,
+                                  plan=query.model_dump(exclude_none=True) if query else None)
+        return result
+
+    def execute_plan(self, question, query, gemini):
+        from .query_planner import QUESTIONS, REASONS
+        if query.intent == "unsupported":
+            return abstain(REASONS[query.reason])
+        if query.intent == "clarify":
+            return dict(route="clarify", missing_fields=query.missing_fields, citations=[],
+                        answer=" ".join(QUESTIONS[field] for field in query.missing_fields))
+        if query.intent == "narrative":
+            scope = Plan("retrieve", query.state, query.sector, query.year, query.kind)
+            return self.narrative(question, scope, gemini)
+        indicator = query.intent == "indicator"
+        records = analytics.indicators() if indicator else analytics.financial_facts()
+        try:
+            rows = [analytics.lookup(records, key) for key in query.keys()]
+        except analytics.UnsupportedLookup:
+            return abstain("No verified record for the requested scope.")
+        if query.intent != "comparison":
+            return format_record(rows[0], "indicator" if indicator else "sql")
+        diff = analytics.compare(*rows)
+        lines = [format_record(row, "sql")["answer"] for row in rows]
+        percent = diff["change_percent"]
+        if percent is not None:
+            lines.append(f"Second relative to first: {percent:+.2f}%.")
+        return dict(route="compare", answer="\n".join(lines),
+                    citations=[citation for row in rows for citation in row["citations"]])
+
     def answer(self, question, *, gemini=None):
         use_gemini = self.gemini if gemini is None else gemini
         scope = plan(question)
@@ -118,6 +162,9 @@ class Assistant:
             return structured(question, scope.route)
         if scope.route != "retrieve":
             return abstain("No supported single scope or evidence type for this request.")
+        return self.narrative(question, scope, use_gemini)
+
+    def narrative(self, question, scope, use_gemini):
         hits = self.search(question, scope)
         if not hits or not supported(question, hits[0]):
             return abstain("The approved passages do not establish the requested detail.")
@@ -149,12 +196,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("questions", nargs="+")
     parser.add_argument("--method", choices=METHODS, default=DEFAULT_METHOD)
+    parser.add_argument("--gemini-planner", action="store_true",
+                        help="Send each question to Gemini for intent extraction")
     parser.add_argument("--gemini", action="store_true",
                         help="Send supported narrative questions and passage content to Gemini")
     args = parser.parse_args()
     assistant = Assistant(args.method, gemini=args.gemini)
     for question in args.questions:
-        print(json.dumps(dict(question=question, **assistant.answer(question)), indent=2))
+        ask = assistant.planned_answer if args.gemini_planner else assistant.answer
+        print(json.dumps(dict(question=question, **ask(question, gemini=args.gemini)), indent=2))
 
 
 if __name__ == "__main__":

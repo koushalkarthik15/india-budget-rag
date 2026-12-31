@@ -7,6 +7,7 @@ apply to every interface.
 | Behavior | Implementation | Focused checks |
 | --- | --- | --- |
 | HTTP inputs, errors and Gemini permission | [api.py](api.py) | [API tests](../tests/test_api.py) |
+| Opt-in interpretation and scope checks | [query_planner.py](query_planner.py) and [answers.py](answers.py) | [Planner tests](../tests/test_query_planner.py) |
 | Financial stages, comparisons and indicator periods | [analytics.py](analytics.py) | [Analytics tests](../tests/test_analytics.py) |
 | Intent, eligible roles and edition resolution | [retrieval.py](retrieval.py) | [Retrieval tests](../tests/test_retrieval.py) |
 | BGE encoding, FAISS and rank fusion | [semantic.py](semantic.py) | [Semantic tests](../tests/test_semantic.py) |
@@ -19,7 +20,14 @@ apply to every interface.
 ```mermaid
 flowchart TD
     A[API or CLI] --> B{Request}
-    B -->|Question| C{Route}
+    B -->|Question| P{Planning enabled?}
+    P -->|No or provider unavailable| C{Local route}
+    P -->|Yes| V{Validate Gemini plan}
+    V -->|Invalid or unsupported| F
+    V -->|Ambiguous| Q[Ask for missing fields]
+    V -->|Comparison| M[Compare two verified records]
+    V -->|Structured| D
+    V -->|Narrative| E
     C -->|Amount or indicator| D[Exact structured lookup]
     C -->|Narrative| E[Chroma search and edition resolution]
     C -->|Unsupported| F[Abstain]
@@ -32,6 +40,24 @@ flowchart TD
     K --> L[Proposal for review]
     J -->|No| L
 ```
+
+The planner accepts keys only. No SQL or financial amounts come from the
+model. A comparison changes one dimension within an RBI group. Years run
+forward and a stage comparison starts at BE. The quantitative vocabulary
+guard rejects unknown qualifiers to reduce accidental scope expansion.
+This can reject legitimate phrasing. Review changes to that vocabulary
+against unsupported district, scheme and mixed-period questions. The model
+can still misinterpret language within permitted scopes. Check the returned
+plan against the question. Existing narrative support checks still apply.
+
+In [reconcile](query_planner.py), a single explicit reporting period or
+spending stage can fill a missing value. The planner never replaces a
+conflicting value. Clarification removes already identified dimensions
+and indicator plans discard a redundant matching sector. All adjusted
+plans must still pass the same consistency checks. Inspect
+`planning.adjusted_fields`, `planning.reason` and `planning.attempts`
+to diagnose a response. A rate limit gets a single three-second wait
+and retry. This bounds delay but cannot resolve exhausted daily quotas.
 
 ## Change safely
 

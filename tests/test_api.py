@@ -38,6 +38,19 @@ def local(monkeypatch):
     monkeypatch.setattr(api, "assistant", api.SharedAssistant())
 
 
+def test_planner_permission_and_comparison(monkeypatch):
+    from budget_intelligence import gemini
+    body = dict(question="AP health BE vs actual in 2023-24", gemini_planner=True)
+    assert call("query", body).status_code == 403
+    monkeypatch.setenv("BUDGET_ALLOW_GEMINI", "1")
+    plan = dict(intent="comparison", state="AP", year="2023-24", sector="health",
+                stage="BE", compare_stage="actual")
+    monkeypatch.setattr(gemini, "request_json", lambda *args: ("ok", plan))
+    response = call("query", body).json()
+    assert response["route"] == "compare" and "-25.00%" in response["answer"]
+    assert response["planning"]["plan"] == plan
+
+
 def test_coverage_and_incomplete_health():
     assert call("health").status_code == 503
     cells = call("coverage").json()["cells"]

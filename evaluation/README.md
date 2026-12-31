@@ -64,6 +64,79 @@ every sentence, explanation of refusal or mathematical inference. Equivalent
 free-form wording may fail. Review failures manually and use fresh unseen
 questions before drawing conclusions about generalization.
 
+## Measure Gemini planning
+
+Run from the repository root with the local key configured. This opt-in
+run sends all 40 questions to Google. Each HTTP 429 allows one retry
+after three seconds, for at most 80 requests in total.
+It sends neither expected answers nor passages. Provider charges may apply.
+Sentence selection stays disabled for comparability.
+
+```powershell
+& $py -B -m evaluation.language_evaluation --gemini-planner
+```
+
+Use `--method chroma` to change the default BM25 retrieval backend or
+`--http` against an enabled API. The [planner scorer](planner_evaluation.py)
+reuses each response. Fallbacks count as planner misses even when local
+answers pass. Check planner requests, fallback count, average end-to-end
+latency and both failure lists. A passing run requires the answer thresholds
+above plus 90% correct intents, 85% exact plans across all questions,
+100% unsupported rejection and 80% correct clarification. Exactness checks
+the record keys, narrative scope and role, or requested missing field.
+Unsupported cases grade refusal intent only. Review refusal explanations,
+comparison calculations and possible overclaims separately.
+
+The planner score measures validated plans after deterministic corrections.
+`unadjusted_exact` counts exact accepted plans requiring no adjustments.
+`adjusted` counts all questions with a field correction, including later
+rejections. It is not a count of recovered answers. `planner_requests`
+includes retries. Review `planning.reason` in failed cases to distinguish
+schema errors, missing fields and consistency checks. The report omits
+raw rejected model output.
+
+Controlled tests supply expected plans to isolate validation and execution.
+They do not measure Gemini accuracy. Never add case-specific mappings to
+production prompts or retrieval indexes.
+
+### First live Chroma and Gemini run
+
+The application passed 25/40 versus 17/40 offline. This run missed the
+acceptance criteria. Financial lookups scored 12/12, indicators 0/6,
+passages 1/4, comparisons 2/4, clarifications 2/6 and abstentions 8/8.
+Mean end-to-end latency was 4,226 ms across 40 requests, including
+fallbacks and local retrieval.
+
+Validated intent and exact plan scores were both 22/40. Eleven plans
+failed validation, six requests hit HTTP 429 and one valid unsupported
+plan missed a narrative question. Five of the eight correct refusals
+used offline fallback. Only three came from validated unsupported plans.
+Five indicator cases failed validation and one hit HTTP 429.
+
+The report groups schema and question consistency errors under
+`invalid_plan`. It cannot identify the offending field or rule. Separate
+these errors before tuning the prompt. Preserve the unfiltered score
+when reporting provider failures. The local report is in
+`docs/planner-results.json` and is excluded from Git.
+
+### Reliability rerun
+
+After adding explicit field reconciliation and one bounded rate-limit
+retry, the same Chroma and Gemini development set scored 35/40. Financial
+lookups passed 12/12, indicators 6/6, comparisons 4/4, passages 1/4,
+clarification 4/6 and abstention 8/8. The acceptance gate still failed.
+Of 32 exact validated plans, 26 needed no correction. Seven questions
+had adjusted fields, including one rejected plan. The run made 47 requests
+with seven retries and six fallbacks. Mean end-to-end latency was 2,228 ms.
+Five correct refusals relied on local fallback after HTTP 429.
+
+Two correctly scoped narrative plans ended in abstention. A third received
+an unsupported intent. The two clarification misses were HTTP 503 and
+a rejected plan missing the state. The local report is
+`docs/planner-reliability-results.json`. Both runs used the same small
+development set and different provider conditions. They cannot isolate
+the effect of each change or establish generalization.
+
 ## Interpretation
 
 The original 33 development questions and freeze manifest are local.
