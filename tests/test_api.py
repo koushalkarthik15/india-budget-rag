@@ -38,6 +38,14 @@ def local(monkeypatch):
     monkeypatch.setattr(api, "assistant", api.SharedAssistant())
 
 
+def test_request_id_per_call():
+    first = call("query", {"question": "What is missing?"})
+    second = call("query", {"question": "test", "gemini": True})
+    assert second.status_code == 403
+    assert len(first.headers["X-Request-ID"]) == 32
+    assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]
+
+
 def test_verification_permission(monkeypatch):
     body = dict(question="test", verify_evidence=True)
     assert call("query", body).status_code == 403

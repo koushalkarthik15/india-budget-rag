@@ -97,6 +97,11 @@ The API returns 403 for disabled Gemini requests, 422 for invalid inputs,
 404 for absent observations and 503 for unavailable evidence. The first
 narrative request may take longer while the cached model loads.
 
+For local debugging, set `$env:BUDGET_LOG_LEVEL = 'INFO'` before starting
+the server or CLI. Use `DEBUG` to include source aliases. Match the
+`X-Request-ID` response header to the JSON events on stderr. See the
+[tracing guide](budget_intelligence/README.md#tracing-a-question).
+
 ## Generate a proposed OKR
 
 In Ask Atlas, try “What was Telangana rice yield in crop year 2022-23?”

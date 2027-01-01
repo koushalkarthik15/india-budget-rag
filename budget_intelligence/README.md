@@ -80,6 +80,13 @@ and retry. This bounds delay but cannot resolve exhausted daily quotas.
 
 ### Follow-ups and evidence boundaries
 
+When the planner proposes a narrative description without a year,
+[undated_description](query_planner.py) checks the question before
+switching to discovery. Explicit dates, editions, audits and listings
+retain their original constraints. The discovery plan must pass scope
+and evidence checks. A validated financial or indicator request missing
+only the year asks for it and returns the known keys for the next turn.
+
 For undated initiative questions, [discovery_plan](retrieval.py) requires
 one state and a recognizable topic. Search spans the enabled corpus while
 retaining state, sector and description filters. [discovery_supported](answers.py)
@@ -121,6 +128,38 @@ eligible hits. A request for actual delivery cannot be answered by a
 description of intended provision. These language rules are conservative
 heuristics. Verification distinguishes an empty candidate set from a
 blocked request and an explicit unsupported decision.
+
+## Tracing a question
+
+Set the environment variable before starting the API, CLI or evaluation.
+The default is off. In PowerShell, try a local question without Gemini.
+
+```powershell
+$env:BUDGET_LOG_LEVEL = 'DEBUG'
+& .\.venv\Scripts\python.exe -B -m budget_intelligence.answers --method bm25 --expanded 'How is Telangana addressing school dropouts?'
+Remove-Item Env:BUDGET_LOG_LEVEL
+```
+
+[Diagnostics](diagnostics.py) writes one JSON object per event to stderr.
+It creates no log files. CLI results stay on stdout. For API calls, find
+the response header `X-Request-ID` in the browser network panel and match
+its value to `request_id` across events. Concurrent requests have separate
+IDs. Timings use milliseconds.
+
+- `INFO` shows routing, planner validation, retries, candidate counts,
+  verification, answer routes and HTTP status. A nested local fallback
+  shares the same ID. Look at the last answer event for the final route.
+- `DEBUG` also includes the first three ranked source aliases and the
+  selected source. These identifiers may reveal subject matter.
+- Compare `proposed_intent`, `proposed_kind`, `proposed_fields`, `adjusted_fields`
+  and `intent` on the planner event. An invalid plan has no accepted intent.
+  Schema failures can occur before the proposed intent is safe to record.
+  The API's `planning` object also contains the proposed field names for
+  schema-valid plans, even with tracing off.
+
+These events omit question text, passage contents, free-form topics,
+credentials, raw model responses and exception messages. Server access
+logs and evaluation reports have separate settings and may contain inputs.
 
 ## Change safely
 

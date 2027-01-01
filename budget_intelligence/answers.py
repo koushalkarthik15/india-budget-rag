@@ -1,9 +1,12 @@
 """Offline, citation-bound answers. Reject unfamiliar topics before presenting a passage."""
 import argparse
 import json
+import logging
 import re
+from time import perf_counter
 
 from . import analytics
+from .diagnostics import event, trace_answer
 from .retrieval import (CONTRACT, LexicalIndex, Plan, discovery_plan, eligible, normalize,
                         plan, publication_plan, tokens)
 
@@ -167,6 +170,7 @@ class Assistant:
                 scores = self.dense.scores(question)
         return self.index.candidates(scope, scores)
 
+    @trace_answer
     def planned_answer(self, question, *, gemini=False, verify_evidence=False):
         if publication_plan(question):
             return self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
@@ -177,8 +181,12 @@ class Assistant:
             if not verify_evidence or local.get("verification_status") != "no_candidates":
                 return local
         from .query_planner import create_query_plan
+        start = perf_counter()
         status, query, diagnostics = create_query_plan(question)
         fallback = status in {"missing_key", "invalid_model", "request_failed"} or status.startswith("http_")
+        event("planner", status=status, intent=query.intent if query else None,
+              fallback=fallback, elapsed_ms=round((perf_counter() - start) * 1000, 1),
+              **diagnostics)
         if fallback:
             result = self.answer(question, gemini=False)
         elif query is None:
@@ -194,6 +202,10 @@ class Assistant:
         if query.intent == "unsupported":
             return abstain(REASONS[query.reason])
         if query.intent == "clarify":
+            if query.state and query.missing_fields == ["year"]:
+                from .conversation import clarification
+                return clarification(query.model_dump(include={"state", "sector", "metric", "stage"},
+                                                      exclude_none=True))
             return dict(route="clarify", missing_fields=query.missing_fields, citations=[],
                         answer=" ".join(QUESTIONS[field] for field in query.missing_fields))
         if query.intent == "discovery":
@@ -220,9 +232,11 @@ class Assistant:
                                      for s in dict.fromkeys(row["state"] for row in rows)],
                     citations=[citation for row in rows for citation in row["citations"]])
 
+    @trace_answer
     def answer(self, question, *, gemini=None, verify_evidence=False):
         use_gemini = self.gemini if gemini is None else gemini
         scope = plan(question)
+        event("local_route", route=scope.route, basis=scope.basis)
         if scope.route in ("sql", "indicator"):
             return structured(question, scope.route)
         if scope.route != "retrieve":
@@ -233,20 +247,29 @@ class Assistant:
         # The model phrase affects ranking only. Support always uses the user's words.
         topic = discovery_query.topic if discovery_query else None
         search_text = f"{question} {topic}" if topic else question
+        start = perf_counter()
         hits = [r for r in self.search(search_text, scope) if eligible(r, scope)]
         discovery = scope.basis == "discovery"
         local_hits = ([r for r in hits if discovery_supported(question, r)] if discovery else hits)[:3]
+        event("retrieval", method=self.method, expanded=self.expanded, basis=scope.basis,
+              enriched=bool(topic), hits=len(hits), local_candidates=len(local_hits),
+              elapsed_ms=round((perf_counter() - start) * 1000, 1))
+        event("ranked_sources", level=logging.DEBUG, aliases=[r["alias"] for r in hits[:3]])
         row = None
         if verify_evidence:
             from .evidence_verification import verify
             candidates = hits[:3] if discovery_query is not None else local_hits
+            start = perf_counter()
             status, row, extract = verify(question, scope, candidates)
+            event("verification", status=status, candidates=len(candidates),
+                  elapsed_ms=round((perf_counter() - start) * 1000, 1))
             if status in {"blocked", "unsupported", "no_candidates"}:
                 return dict(abstain("No verified extract is available for this request."),
                             verification_status=status)
         if row is None:
             row = next((hit for hit in local_hits if discovery or supported(question, hit)), None)
         if row is None:
+            event("no_support", candidates=len(local_hits))
             refusal = abstain("The approved passages do not establish the requested detail.")
             if verify_evidence:
                 refusal["verification_status"] = status
@@ -275,12 +298,14 @@ class Assistant:
         elif use_gemini:
             from .gemini import select
             status, selection = select(question, row)
+            event("selection", status=status)
             if status == "unsupported":
                 return abstain("Gemini found no supported answer in the approved passage.")
             result["gemini_status"] = status
             if selection:
                 result["passage"] = row["text"]
                 result["answer"] = selection
+        event("cited_source", level=logging.DEBUG, alias=row["alias"])
         return result
 
 

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from . import analytics, okrs, planning
 from .answers import Assistant
 from .conversation import FollowUp, resolve
+from .diagnostics import event, request_trace
 from .retrieval import CONTRACT, LexicalIndex
 
 State = Literal["AP", "TS"]
@@ -175,7 +176,18 @@ app = FastAPI(title="Indian Budget Intelligence", version="0.1.0",
 assistant = SharedAssistant()
 
 
+@app.middleware("http")
+async def trace_http(request: Request, call_next):
+    with request_trace() as request_id:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        event("http", endpoint=getattr(request.scope.get("route"), "path", "unmatched"),
+              status=response.status_code)
+        return response
+
+
 async def unavailable(request: Request, exc: Exception):
+    event("evidence_unavailable", error_type=type(exc).__name__)
     return JSONResponse(status_code=503, content={"detail": "Local evidence or retrieval unavailable."})
 
 
@@ -267,12 +279,15 @@ def comparison(q: Annotated[Comparison, Query()]):
 @app.post("/api/query", response_model=Answer, response_model_exclude_unset=True)
 def query(body: Question):
     """Answer a single question. Unsupported claims return an abstention."""
+    event("query", planner=body.gemini_planner, verify=body.verify_evidence,
+          select=body.gemini, follow_up=body.follow_up is not None)
     allow_generation(body.gemini or body.gemini_planner or body.verify_evidence)
     if body.gemini and body.verify_evidence:
         raise HTTPException(422, "Choose one passage selection method.")
     if "follow_up" in body.model_fields_set:
         local = resolve(body.question, body.follow_up, assistant)
         if local:
+            event("conversation", route=local["route"])
             return local
     if body.verify_evidence:
         ask = assistant.planned_answer if body.gemini_planner else assistant.answer
