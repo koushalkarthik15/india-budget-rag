@@ -11,6 +11,7 @@ apply to every interface.
 | Opt-in interpretation and scope checks | [query_planner.py](query_planner.py) and [answers.py](answers.py) | [Planner tests](../tests/test_query_planner.py) |
 | Financial stages, comparisons and indicator periods | [analytics.py](analytics.py) | [Analytics tests](../tests/test_analytics.py) |
 | Intent, eligible roles and edition resolution | [retrieval.py](retrieval.py) | [Retrieval tests](../tests/test_retrieval.py) |
+| Equivalent wording and unsupported qualifiers | [retrieval.py](retrieval.py) and [answers.py](answers.py) | [Lookup language tests](../tests/test_lookup_language.py) |
 | BGE encoding, FAISS and rank fusion | [semantic.py](semantic.py) | [Semantic tests](../tests/test_semantic.py) |
 | Persistent collection and native filters | [chroma.py](chroma.py) | [Chroma tests](../tests/test_chroma.py) |
 | Answer support and optional sentence selection | [answers.py](answers.py), [gemini.py](gemini.py) | [Answer tests](../tests/test_answers.py) |

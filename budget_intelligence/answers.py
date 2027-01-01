@@ -8,7 +8,7 @@ from time import perf_counter
 from . import analytics
 from .diagnostics import event, trace_answer
 from .retrieval import (CONTRACT, LexicalIndex, Plan, discovery_plan, eligible, normalize,
-                        plan, publication_plan, tokens)
+                        plan, policy_text, publication_plan, tokens)
 
 REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 DEFAULT_METHOD = "chroma"
@@ -38,10 +38,12 @@ RELATED = {
 
 def concept_terms(text):
     """Normalize equivalent expressions on both sides, retaining unknown qualifiers."""
-    text = normalize(text)
+    text = policy_text(normalize(text))
     for pattern, replacement in (
         (r"no[- ]premium|free of charge", "free"),
         (r"crop cover", "crop insurance"),
+        (r"dropping out|drop out", "dropout"),
+        (r"fees", "fee"),
         (r"subsidised|subsidized|subsidies", "subsidy"),
         (r"hire|hiring", "hire"),
         (r"machines?", "machinery"),
@@ -66,16 +68,24 @@ def discovery_supported(question, row):
     text = normalize(question).replace("’s", "").replace("'s", "")
     text = re.sub(r"\bimr\b", "infant mortality", text)
     text = re.sub(r"\b(reducing|lowering|cutting|lower|cut)\b", "reduce", text)
-    terms = concept_terms(text) - set("""
+    concepts = concept_terms(text)
+    terms = concepts - set("""
         tg has have are doing initiative programme scheme policies measure government state
         addressing address tackle tackling describe described tell me support
         intend propose need want learn among can
     """.split())
     evidence = concept_terms(row["text"])
+    if {"fee", "support"} <= concepts:
+        if "reimbursement" not in evidence:
+            return False
+        terms.difference_update({"trying", "through"})
     if {"hire", "machinery", "farm"} <= evidence and {"hire", "machinery"} <= terms:
         terms.discard("farmer")
     if "dropout" in terms:
         terms.discard("school")
+        if terms.intersection({"discourage", "prevent"}):
+            terms.difference_update({"discourage", "prevent"})
+            terms.add("reduce")
     if "reduce" in terms:
         if not evidence.intersection({"reduce", "lower", "reduction", "reducing"}):
             return False
@@ -324,6 +334,9 @@ class Assistant:
             result["label"] = row["title"]
             result["limitation"] = ("The edition identifies the source only. No in-scope activity period, "
                                     "delivery or achievement is established.")
+        normalized = normalize(question)
+        if policy_text(normalized) != normalized:
+            result["limitation"] += " The source does not specify which tuition expenses are covered."
         if verify_evidence:
             result["verification_status"] = status
             if extract:

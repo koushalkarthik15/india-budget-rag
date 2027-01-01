@@ -9,7 +9,7 @@ from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
-from .retrieval import normalize, plan, verified_text
+from .retrieval import lookup_text, plan, verified_text
 
 FINANCE = Path("data/phase4/rbi-v1")
 OUTCOMES = Path("data/phase4/outcomes-v1")
@@ -130,7 +130,7 @@ def lookup(records, key):
 def answer(question):
     """Accept only simple aggregate or indicator questions with explicit periods."""
     scope = plan(question)
-    text = normalize(question).strip(" ?.")
+    text = lookup_text(question).strip(" ?.")
     state = r"(?:ap|andhra pradesh|ts|tg|telangana)"
     prefix = rf"(?:what (?:was|is) (?:the )?)?{state} "
     period = re.escape(scope.year)
@@ -140,7 +140,7 @@ def answer(question):
             return lookup(financial_facts(), (scope.state, scope.year, scope.sector, "actual"))
         match = re.fullmatch(prefix + r"(?:health|education|agriculture)(?: group| and allied)? "
                              r"(be|re|actual|budget estimate|revised estimate|actual expenditure)"
-                             rf" in (?:fy )?{period}", text)
+                             rf" (?:in|for) (?:fy )?{period}", text)
         if match and ("and allied" not in text or scope.sector == "agriculture"):
             stage = {"be": "BE", "budget estimate": "BE", "re": "RE",
                      "revised estimate": "RE"}.get(match[1], "actual")
@@ -152,7 +152,13 @@ def answer(question):
         for term, metric, kind in (("secondary dropout", "secondary_dropout", "school"),
                                    ("rice yield", "rice_yield", "crop"),
                                    ("(?:imr|infant mortality)", "infant_mortality", "calendar")):
-            if re.fullmatch(prefix + rf"{term} in {kind} year {period}", text):
+            lead = r"(?:(?:what was|show) (?:the )?)?"
+            if metric == "rice_yield":
+                lead = rf"(?:{lead}|how much )"
+            metric_first = (rf"{lead}{term} (?:was recorded )?in {state} (?:for|in) (?:the )?"
+                            rf"(?:{kind} year {period}|{period} {kind} year)")
+            if (re.fullmatch(prefix + rf"{term} in {kind} year {period}", text)
+                    or re.fullmatch(metric_first, text)):
                 return lookup(indicators(), (scope.state, metric, kind, scope.year))
     raise UnsupportedLookup("Specify one supported aggregate and stage or indicator and period type")
 

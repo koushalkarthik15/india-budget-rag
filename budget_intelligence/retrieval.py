@@ -25,6 +25,25 @@ def normalize(text):
     return unicodedata.normalize("NFKC", text).casefold().replace("bhima", "bima")
 
 
+def lookup_text(question):
+    """Normalize request framing and supported units, preserving unknown qualifiers."""
+    text = normalize(question).strip().replace("\u2019", "'")
+    text = re.sub(r"^(?:i(?:'m| am) (?:after|looking for|seeking)|i'd like) (?:the )?", "", text)
+    text = re.sub(r"\b(andhra pradesh|ap|telangana|ts|tg)'s\b", r"\1", text)
+    text = re.sub(r"\bhealth and family welfare\b", "health", text)
+    text = re.sub(r"\b(revised|budget) (health|education|agriculture) estimates?\b",
+                  r"\2 \1 estimate", text)
+    # Yield is stored in kg/ha. Leave other units visible to scope validation.
+    text = re.sub(r"\b(?:kg|kilograms?) of rice per hectare\b", "rice yield", text)
+    return re.sub(r"\brice(?: yield)? per hectare\b", "rice yield", text)
+
+
+def policy_text(text):
+    """Distinguish assistance with tuition from a question about its cost."""
+    return re.sub(r"\b(?:help|support|assistance) (?:with|for) tuition (?:costs?|fees?)\b",
+                  "fee support", text)
+
+
 def asks_for_delivery(question):
     """Distinguish a request for evidence of delivery from stated intent."""
     text = normalize(question)
@@ -89,6 +108,7 @@ def temporal_request(text):
 
 def discovery_allowed(text):
     """Shared exclusions for local and model-assisted cross-edition search."""
+    text = policy_text(text)
     return not (PUBLICATION.search(text) or asks_for_delivery(text) or temporal_request(text) or re.search(
         r"\d|[₹%]|\b(did|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
         r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
@@ -102,17 +122,18 @@ def discovery_allowed(text):
 
 def discovery_plan(question):
     """Only undated requests for descriptions may search across sources."""
-    text = normalize(question)
+    text = policy_text(normalize(question))
     if not discovery_allowed(text):
         return None
     if not re.search(r"\b(initiatives?|programmes?|schemes?|policies|measures?|"
                      r"addressing|doing|describ\w*|tell me about|objectives?|"
                      r"review(?:ing)?|purpose|intends?|propos(?:e|es|ing)|approach|"
-                     r"which (?:department|agency)|responsible for)\b", text):
+                     r"which (?:department|agency)|responsible for|fee support)\b", text):
         return None
     state = entity(text, STATES)
     sector = entity(text, {
         **DESCRIPTION_SECTORS,
+        "education": DESCRIPTION_SECTORS["education"] + r"|dropping out|fee support",
         "health": DESCRIPTION_SECTORS["health"] + r"|clinic|pregnan\w*|childbirth|maternity|"
                   r"delivery rooms?|child fatalities|deaths? among children",
         "agriculture": DESCRIPTION_SECTORS["agriculture"] + r"|crops|agricultural|growers?",
@@ -152,7 +173,7 @@ def plan(question):
     publication = publication_plan(question) or discovery_plan(question)
     if publication:
         return publication
-    text = normalize(question)
+    text = lookup_text(question)
     if re.search(r"\b(caus\w*|achiev\w*|targets?|opened|delivered|implemented|impact)\b", text):
         return Plan("abstain")
     state, sector = entity(text, STATES), entity(text, SECTORS)
@@ -164,7 +185,7 @@ def plan(question):
         if year in {"2021", "2022", "2023"} and re.search(r"\b(imr|infant mortality)\b", text):
             return Plan("indicator", state, sector, year)
         return Plan("abstain")
-    money = r"\b(spend|spent|expenditure|allocation|amount|actuals?|crore|how much|budget estimate|revised estimate)\b"
+    money = r"\b(spend|spent|expenditure|allocation|amount|actuals?|crore|how much(?! rice yield)|budget estimate|revised estimate)\b"
     if re.search(money, text) or re.search(r"\b(BE|RE)\b", question) or re.search(r"\b(be|re) in (fy )?20\d\d", text):
         if re.search(r"\b(rythu|scheme|programme|pm|tims|nhm|kit|labs|subhead|grant)\b", text):
             return Plan("abstain")
