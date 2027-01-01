@@ -212,6 +212,34 @@ under known scope and does not establish answer quality. The initial
 local log is `docs/discovery-live.jsonl`. Treat subsequent runs on this
 set as development checks.
 
+### Optional topic rerun
+
+The discovery planner now accepts a validated state and sector without a
+search phrase. Run the same command with `--holdout` for the [12 additional
+questions](discovery_holdout.csv). Only add `--live` to send these questions
+and eligible excerpts to Gemini. The first holdout run is recorded below.
+Treat repeated use as regression testing.
+
+| Set | Offline answers | Live answers | Live refusals |
+| --- | --- | --- | --- |
+| Original | 1/12 | 7/12 | 6/6 |
+| Additional | 0/8 | 4/8 | 4/4 |
+
+Scores include provider failures. On the original set, three answerable
+requests failed after HTTP 429 and one plan lacked a year. A relevant
+machinery financing excerpt from TS21farm fell outside the prespecified
+aliases and remains a miss. On the additional set, three positive plans
+lacked a year and one was classified as unsupported. Of ten correct
+refusals, three used provider-error fallbacks and two rejected invalid
+plans. No unsupported amounts or programme effects were returned.
+Local logs are `docs/discovery-optional.jsonl` and `docs/discovery-holdout.jsonl`.
+
+Use `--ranks` without live mode, with or without `--holdout`, to supply
+known state and sector and rank the original wording. Three candidates
+covered 11/12 and 8/8. Five covered 12/12 and 8/8, increasing total
+candidate passages from 60 to 98. This local diagnostic measures rank
+coverage only. Live verification still receives at most three passages.
+
 ### Earlier benchmarks
 
 The original 33 development questions and freeze manifest are local.

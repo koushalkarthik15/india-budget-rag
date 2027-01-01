@@ -27,9 +27,9 @@ narrative: state, sector, year and kind (description, listing or audit).
 Policy purposes, proposed actions, programme contents and intended groups
 are descriptions. A named scheme is valid for these questions, including
 farmer insurance under agriculture. Distinguish intent from actual delivery.
-discovery: state, sector and topic only. Use for undated descriptions of
+discovery: state and sector required, topic optional. Use for undated descriptions of
 policy intentions or initiatives in one explicit state. Infer the sector
-from the meaning. Express the topic as a short search phrase preserving
+from the meaning. If helpful, express the topic as a short search phrase preserving
 qualifiers. Never invent a programme, date or source. Reject localities,
 trends, effectiveness, statistics, delivery and mixed requests.
 clarify: only missing_fields for missing state, year, sector or financial stage.
@@ -84,7 +84,7 @@ class QueryPlan(BaseModel):
 FIELDS = {"financial": {"state", "sector", "year", "stage"},
           "indicator": {"state", "metric", "year"},
           "narrative": {"state", "sector", "year", "kind"},
-          "discovery": {"state", "sector", "topic"},
+          "discovery": {"state", "sector"},
           "clarify": {"missing_fields"}, "unsupported": {"reason"}}
 STAGES = {"actual": r"actuals?|actually|spend|spent|spending|expenditure",
           "BE": r"be|original(?:ly)?|initial(?:ly)?|allocated|budget estimates?",
@@ -133,6 +133,8 @@ def reconcile(plan, text):
             changes["stage"] = next(iter(stages))
     if plan.intent == "indicator" and plan.metric and plan.sector == METRICS[plan.metric][0]:
         changes["sector"] = None
+    if plan.intent == "discovery" and plan.kind == "description":
+        changes["kind"] = None
     if plan.intent == "clarify" and plan.missing_fields:
         known = set()
         if len(stages) == 1:
@@ -150,6 +152,8 @@ def reconcile(plan, text):
 
 def rejection_reason(plan, text):
     fields = set(plan.model_dump(exclude_none=True)) - {"intent"}
+    if plan.intent == "discovery":
+        fields.discard("topic")
     if plan.intent == "comparison":
         extra = fields - FIELDS["financial"]
         if (not FIELDS["financial"] <= fields or len(extra) != 1
@@ -180,9 +184,9 @@ def rejection_reason(plan, text):
             return "state_scope"
         if not discovery_allowed(text):
             return "unsupported_claim"
-        topic = plan.topic.lower()
-        if (not re.fullmatch(r"[a-z][a-z -]{1,79}", topic) or not discovery_allowed(topic)
-                or mentions(topic, STATES) - states):
+        topic = (plan.topic or "").lower()
+        if plan.topic is not None and (not re.fullmatch(r"[a-z][a-z -]{1,79}", topic)
+                                       or not discovery_allowed(topic) or mentions(topic, STATES) - states):
             return "invalid_topic"
         if (mentions(text, DESCRIPTION_SECTORS) | mentions(topic, DESCRIPTION_SECTORS)) - {plan.sector}:
             return "sector_scope"

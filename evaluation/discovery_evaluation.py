@@ -8,6 +8,7 @@ from time import perf_counter
 
 from budget_intelligence.answers import Assistant
 from budget_intelligence.editions import SNAPSHOT, load
+from budget_intelligence.retrieval import Plan
 from .narrative_evaluation import citation_matches
 
 
@@ -26,8 +27,13 @@ def matches(result, targets, anchor):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", help="Send questions and eligible passages to Gemini")
+    parser.add_argument("--holdout", action="store_true", help="Use the separate paraphrase set")
+    parser.add_argument("--ranks", action="store_true", help="Measure known-scope ranks locally only")
     args = parser.parse_args()
-    with Path(__file__).with_name("discovery_cases.csv").open(encoding="utf-8", newline="") as f:
+    if args.ranks and args.live:
+        parser.error("Rank diagnostics are offline only")
+    name = "discovery_holdout.csv" if args.holdout else "discovery_cases.csv"
+    with Path(__file__).with_name(name).open(encoding="utf-8", newline="") as f:
         cases = list(csv.DictReader(f))
     index = load()
     if not cases or len({c["question"] for c in cases}) != len(cases):
@@ -39,6 +45,20 @@ def main():
             raise ValueError(case["question"])
         case["targets"] = targets
     app = Assistant("chroma", expanded=True)
+    if args.ranks:
+        counts = Counter()
+        for case in cases:
+            if not case["targets"]:
+                continue
+            row = case["targets"][0]
+            scope = Plan("retrieve", row["state"], row["sector"], kind="description", basis="discovery")
+            hits = app.search(case["question"], scope)
+            counts["positive"] += 1
+            for k in (3, 5):
+                counts[f"hits_at_{k}"] += any(r in case["targets"] for r in hits[:k])
+                counts[f"passages_at_{k}"] += len(hits[:k])
+        print(json.dumps(dict(dataset=name, counts=counts)))
+        return
     for mode in (["offline", "live"] if args.live else ["offline"]):
         counts = Counter()
         for case in cases:

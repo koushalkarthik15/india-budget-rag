@@ -198,7 +198,7 @@ class Assistant:
                         answer=" ".join(QUESTIONS[field] for field in query.missing_fields))
         if query.intent == "discovery":
             scope = Plan("retrieve", query.state, query.sector, kind="description", basis="discovery")
-            return self.narrative(question, scope, gemini, verify_evidence, topic=query.topic)
+            return self.narrative(question, scope, gemini, verify_evidence, discovery_query=query)
         if query.intent == "narrative":
             scope = Plan("retrieve", query.state, query.sector, query.year, query.kind)
             return self.narrative(question, scope, gemini, verify_evidence)
@@ -229,8 +229,9 @@ class Assistant:
             return abstain("No supported single scope or evidence type for this request.")
         return self.narrative(question, scope, use_gemini, verify_evidence)
 
-    def narrative(self, question, scope, use_gemini, verify_evidence=False, *, topic=None):
+    def narrative(self, question, scope, use_gemini, verify_evidence=False, *, discovery_query=None):
         # The model phrase affects ranking only. Support always uses the user's words.
+        topic = discovery_query.topic if discovery_query else None
         search_text = f"{question} {topic}" if topic else question
         hits = [r for r in self.search(search_text, scope) if eligible(r, scope)]
         discovery = scope.basis == "discovery"
@@ -238,7 +239,8 @@ class Assistant:
         row = None
         if verify_evidence:
             from .evidence_verification import verify
-            status, row, extract = verify(question, scope, hits[:3] if topic else local_hits)
+            candidates = hits[:3] if discovery_query is not None else local_hits
+            status, row, extract = verify(question, scope, candidates)
             if status in {"blocked", "unsupported", "no_candidates"}:
                 return dict(abstain("No verified extract is available for this request."),
                             verification_status=status)

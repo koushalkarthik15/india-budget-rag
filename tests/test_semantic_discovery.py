@@ -32,7 +32,10 @@ def assistant():
     (QUESTION, {"topic": "school dropout"}),
     (QUESTION, {"year": "2022-23"}),
     (QUESTION, {"kind": "listing"}),
-    (QUESTION, {"topic": None}),
+    (QUESTION, {"topic": ""}),
+    (QUESTION, {"topic": None, "state": None}),
+    (QUESTION, {"topic": None, "sector": None}),
+    ("Which initiatives address school dropouts in Telangana?", {"topic": None}),
 ])
 def test_invalid_scope(monkeypatch, question, changes):
     monkeypatch.setattr(gemini, "request_json", Mock(return_value=("ok", PLAN | changes)))
@@ -40,12 +43,18 @@ def test_invalid_scope(monkeypatch, question, changes):
     assert status == "invalid_plan" and query is None
 
 
+@pytest.mark.parametrize("topic", ["infant mortality", None])
 @pytest.mark.parametrize("question", [QUESTION, "What initiatives in Telangana aim to keep newborn babies alive?"])
-def test_paraphrase(monkeypatch, assistant, question):
+def test_paraphrase(monkeypatch, assistant, question, topic):
+    query = PLAN.copy()
+    if topic is None:
+        del query["topic"]
+    search = Mock(wraps=assistant.search)
+    monkeypatch.setattr(assistant, "search", search)
     def respond(prompt, schema, payload):
         assert payload["question"] == question
         if "candidates" not in payload:
-            return "ok", PLAN
+            return "ok", query
         candidates = payload["candidates"]
         assert 1 <= len(candidates) <= 3
         index = next(i for i, row in enumerate(candidates) if "KCR Kit" in row["sentences"][0])
@@ -54,7 +63,13 @@ def test_paraphrase(monkeypatch, assistant, question):
     monkeypatch.setattr(gemini, "request_json", respond)
     assert assistant.answer(question)["route"] == "abstain"
     result = assistant.planned_answer(question, verify_evidence=True)
-    assert result["planning"]["plan"] == PLAN
+    assert result["planning"]["plan"] == query
+    assert search.call_args.args[0] == (f"{question} {topic}" if topic else question)
+    if question == QUESTION and topic is None:
+        # This BM25 query has no lexical overlap. Never invent a candidate.
+        assert result["verification_status"] == "no_candidates"
+        assert result["route"] == "abstain" and not result["citations"]
+        return
     assert result["verification_status"] == "selected"
     citation, = result["citations"]
     assert citation["alias"] == "ts-outlook-2023-p167" and citation["claim_period"] is None

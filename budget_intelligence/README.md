@@ -88,7 +88,9 @@ The response cites one source. Explicit editions retain their own filters.
 
 For unfamiliar paraphrases enable both query planning and evidence
 verification. [Query planning](query_planner.py) can propose a sector and
-short search phrase for one explicit state without a date. The phrase
+optional short search phrase for one explicit state without a date. When
+the phrase is absent, search uses the original question alone. Explicitly
+invalid phrases or conflicting scopes still fail validation. The phrase
 affects ranking only. Verification sends the original question and up to
 three eligible passages to Gemini. A valid selection returns source sentences
 and the local citation. An explicit refusal ends the request. If verification
