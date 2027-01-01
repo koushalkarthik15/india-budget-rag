@@ -36,6 +36,28 @@ RELATED = {
 }
 
 
+def concept_terms(text):
+    """Normalize equivalent expressions on both sides, retaining unknown qualifiers."""
+    text = normalize(text)
+    for pattern, replacement in (
+        (r"no[- ]premium|free of charge", "free"),
+        (r"crop cover", "crop insurance"),
+        (r"subsidised|subsidized|subsidies", "subsidy"),
+        (r"hire|hiring", "hire"),
+        (r"machines?", "machinery"),
+        (r"labou?r rooms?|delivery rooms?", "delivery room"),
+        (r"improving|improvement", "improve"),
+        (r"health services?", "service"),
+        (r"children", "child"),
+        (r"fatalities|fatality", "death"),
+        (r"reviewing|review|analysis|analysing|analyzing", "review"),
+        (r"responsible for|nodal agency", "responsibility"),
+        (r"running|handles|implementation", "administer"),
+    ):
+        text = re.sub(rf"\b(?:{pattern})\b", replacement, text)
+    return set(tokens(text))
+
+
 def discovery_supported(question, row):
     """Require topic words in the passage itself before optional sentence selection."""
     from .evidence_verification import permitted
@@ -44,18 +66,22 @@ def discovery_supported(question, row):
     text = normalize(question).replace("’s", "").replace("'s", "")
     text = re.sub(r"\bimr\b", "infant mortality", text)
     text = re.sub(r"\b(reducing|lowering|cutting|lower|cut)\b", "reduce", text)
-    terms = set(tokens(text)) - set("""
+    terms = concept_terms(text) - set("""
         tg has have are doing initiative programme scheme policies measure government
         addressing address tackle tackling describe described tell me support
+        intend propose need want learn among can
     """.split())
-    evidence = set(tokens(row["text"]))
+    evidence = concept_terms(row["text"])
+    if {"hire", "machinery", "farm"} <= evidence and {"hire", "machinery"} <= terms:
+        terms.discard("farmer")
     if "dropout" in terms:
         terms.discard("school")
     if "reduce" in terms:
         if not evidence.intersection({"reduce", "lower", "reduction", "reducing"}):
             return False
         terms.remove("reduce")
-    return bool(terms) and terms <= evidence
+    # A generic action alone does not identify the subject of a description.
+    return bool(terms - {"review", "improve", "administer", "responsibility"}) and terms <= evidence
 
 
 def supported(question, row):
@@ -141,7 +167,8 @@ class Assistant:
                 lock = json.loads((CONTRACT / "freeze.json").read_text(encoding="utf-8"))
                 self.index = LexicalIndex.frozen(lock)
         if self.method == "bm25":
-            scores = self.index.scores(question)
+            related = concept_terms(question) - set(tokens(question)) if scope.basis == "discovery" else set()
+            scores = self.index.scores(question + " " + " ".join(sorted(related)) if related else question)
             # Only expand empty lexical searches. Check the original question
             # against each candidate later, never the expanded search text.
             if not self.index.candidates(scope, scores):
@@ -172,14 +199,9 @@ class Assistant:
 
     @trace_answer
     def planned_answer(self, question, *, gemini=False, verify_evidence=False):
-        if publication_plan(question):
+        if publication_plan(question) or discovery_plan(question):
+            # Already scoped. Verification can assess the ranked passages directly.
             return self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
-        if discovery_plan(question):
-            local = self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
-            # Never retry a verifier refusal. Only broaden an empty lexical match
-            # when both question planning and passage sharing are authorized.
-            if not verify_evidence or local.get("verification_status") != "no_candidates":
-                return local
         from .query_planner import create_query_plan
         start = perf_counter()
         status, query, diagnostics = create_query_plan(question)
@@ -189,8 +211,15 @@ class Assistant:
               **diagnostics)
         if fallback:
             result = self.answer(question, gemini=False)
+            if result["route"] == "abstain":
+                result["answer"] = ("Query planning was unavailable and local checks could not "
+                                    "answer this question. Please try again later.")
         elif query is None:
-            result = abstain("Unable to validate the interpretation. Please rephrase the question.")
+            if diagnostics.get("reason") == "unknown_qualifier":
+                result = abstain("The requested breakdown could not be verified. Try a state-level "
+                                 "sector total or a supported indicator.")
+            else:
+                result = abstain("Unable to validate the interpretation. Please rephrase the question.")
         else:
             result = self.execute_plan(question, query, gemini, verify_evidence)
         result["planning"] = dict(status=status, fallback_used=fallback, **diagnostics,
@@ -258,7 +287,9 @@ class Assistant:
         row = None
         if verify_evidence:
             from .evidence_verification import verify
-            candidates = hits[:3] if discovery_query is not None else local_hits
+            # Preserve a locally supported lower-ranked match. Otherwise let the
+            # verifier assess paraphrases without a second plan or search.
+            candidates = hits[:3] if discovery_query is not None or not local_hits else local_hits
             start = perf_counter()
             status, row, extract = verify(question, scope, candidates)
             event("verification", status=status, candidates=len(candidates),
@@ -273,6 +304,8 @@ class Assistant:
             refusal = abstain("The approved passages do not establish the requested detail.")
             if verify_evidence:
                 refusal["verification_status"] = status
+                refusal["answer"] = ("Evidence verification was unavailable and local checks "
+                                     "could not confirm an answer. Please try again later.")
             return refusal
         label = ("Listing only" if row["listing_only"] else
                  "Audit observation" if row["role"] == "audit" else

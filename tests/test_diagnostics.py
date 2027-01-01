@@ -101,8 +101,7 @@ def test_retrieval_trace_and_support(monkeypatch, trace):
     if not editions.snapshot_path(editions.SNAPSHOT).exists():
         pytest.skip("Requires the reviewed local snapshot")
     question = "How does Telangana propose to help students stay in class by easing fees?"
-    provider = Mock(side_effect=[("ok", description(sector="education")),
-                                 ("ok", dict(candidate=0, sentences=[0]))])
+    provider = Mock(return_value=("ok", dict(candidate=0, sentences=[0])))
     monkeypatch.setattr(gemini, "request_json", provider)
     result = Assistant("bm25", expanded=True).planned_answer(question, verify_evidence=True)
     assert result["route"] == "retrieve" and result["verification_status"] == "selected"
@@ -111,7 +110,8 @@ def test_retrieval_trace_and_support(monkeypatch, trace):
     events = [json.loads(line) for line in log.splitlines()]
     assert len({e["request_id"] for e in events}) == 1
     stages = {e["event"]: e for e in events}
-    assert stages["planner"]["intent"] == "discovery"
+    assert "planner" not in stages and provider.call_count == 1
+    assert stages["verification_sources"]["aliases"][0] == result["citations"][0]["alias"]
     assert stages["retrieval"]["basis"] == "discovery"
     assert stages["verification"]["status"] == "selected"
     assert stages["cited_source"]["alias"] == result["citations"][0]["alias"]

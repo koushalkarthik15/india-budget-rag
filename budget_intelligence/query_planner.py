@@ -28,6 +28,9 @@ narrative: state, sector, year and kind (description, listing or audit).
 Policy purposes, proposed actions, programme contents and intended groups
 are descriptions. A named scheme is valid for these questions, including
 farmer insurance under agriculture. Distinguish intent from actual delivery.
+Reserve audit for formal audit findings or financial compliance observations.
+Reviews of medical cases, service quality or programme monitoring are
+descriptions. Use discovery for their undated purpose or process.
 discovery: state and sector required, topic optional. Use for undated descriptions of
 policy intentions or initiatives in one explicit state. Infer the sector
 from the meaning. If helpful, express the topic as a short search phrase preserving
@@ -126,12 +129,8 @@ def undated_description(plan, text):
     return (plan.intent == "narrative" and plan.kind == "description"
             and plan.year is None and plan.state and plan.sector
             and discovery_allowed(text)
-            and not re.search(r"\b(last|previous|past|recent\w*|earlier|since|before|after|"
-                              r"yesterday|monthly|quarter\w*|period|paid|payouts?|price|"
-                              r"earnings?|revenue|how often|how high|how low|total|"
-                              r"percentage|statistics|number of|trend\w*|compare|"
-                              r"what (?:was|is) (?:the )?(?:imr|infant mortality rate|rice yield|"
-                              r"secondary dropout rate))\b", text))
+            and not re.search(r"\bwhat (?:was|is) (?:the )?(?:imr|infant mortality rate|rice yield|"
+                              r"secondary dropout rate)\b", text))
 
 
 def reconcile(plan, text):
@@ -192,6 +191,11 @@ def rejection_reason(plan, text, *, clarify_year=False):
     if plan.intent == "clarify":
         if not plan.missing_fields or len(set(plan.missing_fields)) != len(plan.missing_fields):
             return "ambiguous_fields"
+        # Missing year/stage cannot turn an unsupported breakdown into an aggregate.
+        if re.search(r"\b(spend|spent|spending|expenditure|paid|budget|allocation)\b", text):
+            words = set(re.findall("[a-z]+", text))
+            if words - CONNECTORS - {"paid"}:
+                return "unknown_qualifier"
         return None
 
     if re.search(r"\b(ignore|caus\w*|impact|achiev\w*|delivered|received|target\w*)\b", text):

@@ -93,7 +93,15 @@ retaining state, sector and description filters. [discovery_supported](answers.p
 checks topic words against the passage for local answers.
 The response cites one source. Explicit editions retain their own filters.
 
-For unfamiliar paraphrases enable both query planning and evidence
+If state and sector are already resolved, the application searches once.
+With verification enabled, a failed local vocabulary check sends up to three
+eligible ranked candidates directly to the verifier. A refusal is final.
+If verification fails, only a passage that passed the local check can be
+shown. The local check normalizes common terms such as hiring and hire,
+and requires coverage of the remaining topic words. This is a heuristic
+and can miss paraphrases or misunderstand relationships between words.
+
+For unfamiliar scopes enable both query planning and evidence
 verification. [Query planning](query_planner.py) can propose a sector and
 optional short search phrase for one explicit state without a date. When
 the phrase is absent, search uses the original question alone. Explicitly
@@ -149,8 +157,9 @@ IDs. Timings use milliseconds.
 - `INFO` shows routing, planner validation, retries, candidate counts,
   verification, answer routes and HTTP status. A nested local fallback
   shares the same ID. Look at the last answer event for the final route.
-- `DEBUG` also includes the first three ranked source aliases and the
-  selected source. These identifiers may reveal subject matter.
+- `DEBUG` also includes the first three ranked source aliases, the aliases
+  actually sent for verification (`verification_sources`) and the selected
+  source. These identifiers may reveal subject matter.
 - Compare `proposed_intent`, `proposed_kind`, `proposed_fields`, `adjusted_fields`
   and `intent` on the planner event. An invalid plan has no accepted intent.
   Schema failures can occur before the proposed intent is safe to record.

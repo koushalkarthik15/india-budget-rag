@@ -60,11 +60,19 @@ def test_paraphrase(monkeypatch, assistant, question, topic):
         index = next(i for i, row in enumerate(candidates) if "KCR Kit" in row["sentences"][0])
         return "ok", dict(candidate=index, sentences=[0])
 
-    monkeypatch.setattr(gemini, "request_json", respond)
+    provider = Mock(side_effect=respond)
+    monkeypatch.setattr(gemini, "request_json", provider)
     assert assistant.answer(question)["route"] == "abstain"
+    search.reset_mock()
     result = assistant.planned_answer(question, verify_evidence=True)
-    assert result["planning"]["plan"] == query
-    assert search.call_args.args[0] == (f"{question} {topic}" if topic else question)
+    assert search.call_count == 1
+    if question == QUESTION:
+        assert result["planning"]["plan"] == query
+        assert search.call_args.args[0] == (f"{question} {topic}" if topic else question)
+    else:
+        assert "planning" not in result and provider.call_count == 1
+        assert "candidates" in provider.call_args.args[2]
+        assert search.call_args.args[0] == question
     if question == QUESTION and topic is None:
         # This BM25 query has no lexical overlap. Never invent a candidate.
         assert result["verification_status"] == "no_candidates"
@@ -94,3 +102,63 @@ def test_planning_only_keeps_passages_local(assistant, monkeypatch):
     result = assistant.planned_answer(QUESTION)
     assert provider.call_count == 1 and provider.call_args.args[2] == {"question": QUESTION}
     assert result["route"] == "abstain"
+
+
+@pytest.mark.parametrize("status", ["unsupported", "http_429", "http_503"])
+def test_direct_verification_failure(assistant, monkeypatch, status):
+    from evaluation.discovery_evaluation import outcome
+    response = ("ok", dict(candidate=-1, sentences=[])) if status == "unsupported" else (status, None)
+    provider = Mock(return_value=response)
+    monkeypatch.setattr(gemini, "request_json", provider)
+    search = Mock(wraps=assistant.search)
+    monkeypatch.setattr(assistant, "search", search)
+    q = "What initiatives address newborn hearing loss in Telangana?"
+    result = assistant.planned_answer(q, verify_evidence=True)
+    assert search.call_count == provider.call_count == 1
+    assert "candidates" in provider.call_args.args[2]
+    assert result["route"] == "abstain" and not result["citations"]
+    assert result["verification_status"] == status
+    assert ("unavailable" in result["answer"]) == status.startswith("http")
+    assert outcome(result) == ("unsupported" if status == "unsupported" else "verifier_unavailable")
+
+
+def test_local_support_does_not_override_refusal(assistant, monkeypatch):
+    q = "Which department handles crop insurance in Andhra Pradesh?"
+    assert assistant.answer(q)["route"] == "retrieve"
+    provider = Mock(return_value=("ok", dict(candidate=-1, sentences=[])))
+    monkeypatch.setattr(gemini, "request_json", provider)
+    result = assistant.planned_answer(q, verify_evidence=True)
+    assert provider.call_count == 1
+    assert result["route"] == "abstain" and result["verification_status"] == "unsupported"
+
+
+@pytest.mark.parametrize("question", [
+    "What does Telangana describe for farmers hiring subsidized machinery in Hyderabad?",
+    "Which department handles livestock insurance in Andhra Pradesh?",
+    "What programmes review child deaths caused by pollution in AP?",
+    "What initiatives improved delivery rooms in Telangana last year?",
+    "Which Telangana programmes describe delivery rooms for twins?",
+    "Which AP department handles crop insurance for tenant farmers?",
+])
+def test_discovery_preserves_qualifiers(assistant, question):
+    result = assistant.answer(question)
+    assert result["route"] == "abstain" and not result["citations"]
+
+
+def test_local_fallback_on_unavailable_verifier(assistant, monkeypatch):
+    from evaluation.discovery_evaluation import outcome
+    question = "Which department handles crop insurance in Andhra Pradesh?"
+    provider = Mock(return_value=("http_503", None))
+    monkeypatch.setattr(gemini, "request_json", provider)
+    result = assistant.planned_answer(question, verify_evidence=True)
+    assert result["route"] == "retrieve" and outcome(result) == "verifier_unavailable"
+    assert result["citations"][0]["physical_page"] == 58
+    assert provider.call_count == 1
+
+
+def test_planner_outage_is_distinct_from_refusal(assistant, monkeypatch):
+    from evaluation.discovery_evaluation import outcome
+    monkeypatch.setattr(gemini, "request_json", Mock(return_value=("http_503", None)))
+    result = assistant.planned_answer(QUESTION, verify_evidence=True)
+    assert result["route"] == "abstain" and outcome(result) == "planner_unavailable"
+    assert "unavailable" in result["answer"]

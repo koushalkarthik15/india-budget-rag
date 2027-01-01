@@ -26,6 +26,18 @@ def test_planner_payload(monkeypatch):
     assert provider.call_args.args[2] == {"question": QUESTION}
 
 
+@pytest.mark.parametrize("question", [
+    "How much has Telangana paid out for scholarships?",
+    "How much did AP spend on health in Visakhapatnam?",
+    "What was the budget for farm equipment in Telangana?",
+])
+def test_missing_fields_cannot_hide_unsupported_breakdown(monkeypatch, question):
+    respond(monkeypatch, dict(intent="clarify", missing_fields=["year", "stage"]))
+    result = Assistant().planned_answer(question)
+    assert result["route"] == "abstain" and not result["citations"]
+    assert result["planning"]["reason"] == "unknown_qualifier"
+
+
 @pytest.mark.parametrize("question,plan", [
     (QUESTION, dict(FINANCE, state="AP")), (QUESTION, dict(FINANCE, stage="BE")),
     (QUESTION, dict(FINANCE, sql="SELECT 1")), (QUESTION, dict(FINANCE, year="2022-23")),

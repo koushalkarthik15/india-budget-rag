@@ -7,6 +7,7 @@ from pathlib import Path
 from time import perf_counter
 
 from budget_intelligence.answers import Assistant
+from budget_intelligence.diagnostics import request_trace
 from budget_intelligence.editions import SNAPSHOT, load
 from budget_intelligence.retrieval import Plan
 from .narrative_evaluation import citation_matches
@@ -22,6 +23,25 @@ def matches(result, targets, anchor):
         and result["answer"] in row["text"]
         and anchor.casefold() in result["answer"].casefold()
         for row in targets)
+
+
+def outcome(result):
+    """Distinguish the decision path from whether the expected route matched."""
+    planning = result.get("planning", {})
+    verification = result.get("verification_status")
+    if planning.get("fallback_used"):
+        return "planner_unavailable"
+    if planning.get("status") == "invalid_plan":
+        return "invalid_plan"
+    if verification and verification not in {"selected", "unsupported", "blocked", "no_candidates"}:
+        return "verifier_unavailable"
+    if verification:
+        return verification
+    if (planning.get("plan") or {}).get("intent") == "unsupported":
+        return "planner_refusal"
+    if result["route"] == "clarify":
+        return "clarify"
+    return "local" if not planning else planning["status"]
 
 
 def main():
@@ -64,12 +84,16 @@ def main():
         for case in cases:
             q = case["question"]
             start = perf_counter()
-            result = app.planned_answer(q, verify_evidence=True) if mode == "live" else app.answer(q)
+            with request_trace() as request_id:
+                result = app.planned_answer(q, verify_evidence=True) if mode == "live" else app.answer(q)
+            decision = outcome(result)
             passed = matches(result, case["targets"], case["anchor"])
             group = "positive" if case["targets"] else "negative"
             counts[group] += 1
             counts[group + "_passed"] += int(passed)
-            print(json.dumps(dict(mode=mode, question=q, expected=case["aliases"], passed=passed,
+            counts[group + "_" + decision] += 1
+            print(json.dumps(dict(mode=mode, request_id=request_id, decision=decision,
+                                  question=q, expected=case["aliases"], passed=passed,
                                   seconds=round(perf_counter()-start, 3), result=result)), flush=True)
         print(json.dumps(dict(mode=mode, snapshot=SNAPSHOT, counts=counts)), flush=True)
 

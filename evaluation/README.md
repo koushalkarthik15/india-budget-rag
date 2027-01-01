@@ -240,6 +240,36 @@ covered 11/12 and 8/8. Five covered 12/12 and 8/8, increasing total
 candidate passages from 60 to 98. This local diagnostic measures rank
 coverage only. Live verification still receives at most three passages.
 
+### Candidate reuse and direct verification
+
+The same two sets are now development checks. Each row includes a
+`request_id` for joining DEBUG events and a `decision` that distinguishes
+provider failures from explicit refusals. Group counts include the decision
+path even if local fallback returned an answer. Keep strict source matching
+unchanged when reviewing alternate citations.
+
+| Metric | Previous traced run | Direct verification |
+| --- | ---: | ---: |
+| Offline supported answers | 1/20 | 7/20 |
+| Live supported answers | 11/20 | 18/20 |
+| Live expected refusals | 10/10 | 9/10 |
+| Planner attempts including retries | 38 | 21 |
+| Verification requests | 15 | 22 |
+| Mean live seconds per question | 2.50 | 1.86 |
+
+Each live request searched at most once. Both child-death review questions
+returned AP Survey page 239. The machinery question returned a relevant
+alternative outside the accepted sources. A seed supply question hit HTTP
+429. Three of nine live refusals relied on provider errors. A scholarship
+payment question received a clarification. After the run, a financial
+scope guard rejected that recorded clarification in a controlled replay.
+The table retains the live result. Provider conditions varied across runs,
+so the speed and accuracy changes cannot be attributed to routing alone.
+
+Local files are `docs/discovery-reuse-original.jsonl`,
+`docs/discovery-reuse-holdout.jsonl` and `docs/discovery-reuse-trace.jsonl`.
+Use fresh independently worded questions before estimating generalization.
+
 ### Earlier benchmarks
 
 The original 33 development questions and freeze manifest are local.

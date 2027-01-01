@@ -86,7 +86,10 @@ def discovery_allowed(text):
         r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
         r"introduced|launched|latest|current\w*|now|today|targets?|districts?|"
         r"fiscal|fy|years?|audit|listing|expenditure|allocat\w*|funding|"
-        r"proved|worked|working|results?|outcomes?|success\w*|reduced|improved)\b", text))
+        r"proved|worked|working|results?|outcomes?|success\w*|reduced|improved|"
+        r"last|previous|past|recent\w*|earlier|since|before|after|yesterday|monthly|"
+        r"quarter\w*|period|paid|payouts?|price|earnings?|revenue|how often|how high|"
+        r"how low|total|percentage|statistics|number of|trend\w*|compare)\b", text))
 
 
 def discovery_plan(question):
@@ -95,9 +98,17 @@ def discovery_plan(question):
     if not discovery_allowed(text):
         return None
     if not re.search(r"\b(initiatives?|programmes?|schemes?|policies|measures?|"
-                     r"addressing|doing|describ\w*|tell me about)\b", text):
+                     r"addressing|doing|describ\w*|tell me about|objectives?|"
+                     r"review(?:ing)?|intends?|propos(?:e|es|ing)|approach|"
+                     r"which (?:department|agency)|responsible for)\b", text):
         return None
-    state, sector = entity(text, STATES), description_sector(text)
+    state = entity(text, STATES)
+    sector = entity(text, {
+        **DESCRIPTION_SECTORS,
+        "health": DESCRIPTION_SECTORS["health"] + r"|clinic|pregnan\w*|childbirth|maternity|"
+                  r"delivery rooms?|child fatalities|deaths? among children",
+        "agriculture": DESCRIPTION_SECTORS["agriculture"] + r"|crops|agricultural|growers?",
+    })
     if state and sector:
         return Plan("retrieve", state, sector, kind="description", basis="discovery")
     return None
