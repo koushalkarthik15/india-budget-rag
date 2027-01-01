@@ -285,7 +285,7 @@ def query(body: Question):
     if body.gemini and body.verify_evidence:
         raise HTTPException(422, "Choose one passage selection method.")
     if "follow_up" in body.model_fields_set:
-        local = resolve(body.question, body.follow_up, assistant)
+        local = resolve(body.question, body.follow_up, assistant, semantic=body.gemini_planner)
         if local:
             event("conversation", route=local["route"])
             return local

@@ -79,10 +79,18 @@ def description_sector(text):
     return entity(text, DESCRIPTION_SECTORS)
 
 
+def temporal_request(text):
+    """A subordinate 'when' with a participle can describe a process, not a date."""
+    if (re.match(r"^(?:what|which|how)\b", text)
+            and not re.search(r"\b(start\w*|began|ended|launch\w*|date\w*|occur\w*)\b", text)):
+        text = re.sub(r"\bwhen (?=[a-z]+ing\b)", "while ", text)
+    return bool(re.search(r"\bwhen\b", text))
+
+
 def discovery_allowed(text):
     """Shared exclusions for local and model-assisted cross-edition search."""
-    return not (PUBLICATION.search(text) or asks_for_delivery(text) or re.search(
-        r"\d|[₹%]|\b(did|when|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
+    return not (PUBLICATION.search(text) or asks_for_delivery(text) or temporal_request(text) or re.search(
+        r"\d|[₹%]|\b(did|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
         r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
         r"introduced|launched|latest|current\w*|now|today|targets?|districts?|"
         r"fiscal|fy|years?|audit|listing|expenditure|allocat\w*|funding|"
@@ -99,7 +107,7 @@ def discovery_plan(question):
         return None
     if not re.search(r"\b(initiatives?|programmes?|schemes?|policies|measures?|"
                      r"addressing|doing|describ\w*|tell me about|objectives?|"
-                     r"review(?:ing)?|intends?|propos(?:e|es|ing)|approach|"
+                     r"review(?:ing)?|purpose|intends?|propos(?:e|es|ing)|approach|"
                      r"which (?:department|agency)|responsible for)\b", text):
         return None
     state = entity(text, STATES)

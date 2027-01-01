@@ -122,12 +122,29 @@ follow-up "What initiatives has the government introduced to address this?"
 uses the state and topic without treating the observation year as an
 edition. See [discovery tests](../tests/test_discovery.py).
 
-Only the client holds scope. The API validates state, year, sector, stage
-or metric and re-reads evidence on each lookup. Recognized fragments
-replace one field. Full questions route independently. Comparisons,
-refusals and narrative extracts end inheritance. Short replies cover
-structured records and a limited set of clarification templates. This
-does not resolve arbitrary pronouns or multi-document questions.
+Only the client holds scope. Pass the last response's `follow_up` object
+on the next turn, or null for a fresh session. [Conversation resolution](conversation.py)
+extracts state, sector, stage and period independently of word order.
+Clarifications retain validated fields. Relative years move one position
+in the selected calendar, financial, crop or school series. Incompatible
+units and out-of-range changes cannot produce a record. Each lookup
+re-reads evidence. Full standalone questions route independently.
+Comparisons, refusals and narrative extracts end inheritance.
+
+For example, after asking about Telangana education spending, say
+"Keep the year and switch to revised estimates." After an infant mortality
+lookup, "the following calendar year" advances the observation. A policy
+question about "that rate" can inherit the state and subject locally
+without treating the observation year as a source edition.
+
+When query planning is enabled, unresolved relative requests can use
+one Gemini classification call. Only the new question is sent for this
+step. The allowed operations are one period forward or back, the other
+state and switching spending stage. The proposed operation must agree
+with the current wording. Python applies it to the previous validated
+keys. Unclear or conflicting model edits ask for clarification. See
+[conversation regression checks](../tests/test_context_updates.py).
+This does not resolve arbitrary pronouns or combine multiple sources.
 
 For empty BM25 searches the assistant retries with existing vocabulary
 bridges. Raw index scoring remains unchanged. The original question drives

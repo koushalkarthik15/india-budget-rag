@@ -67,7 +67,7 @@ def discovery_supported(question, row):
     text = re.sub(r"\bimr\b", "infant mortality", text)
     text = re.sub(r"\b(reducing|lowering|cutting|lower|cut)\b", "reduce", text)
     terms = concept_terms(text) - set("""
-        tg has have are doing initiative programme scheme policies measure government
+        tg has have are doing initiative programme scheme policies measure government state
         addressing address tackle tackling describe described tell me support
         intend propose need want learn among can
     """.split())
