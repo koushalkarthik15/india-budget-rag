@@ -68,22 +68,31 @@ def entity(text, patterns):
 PUBLICATION = re.compile(r"\b(?:socio[ -]economic )?(outlook|survey)\b")
 
 
+DESCRIPTION_SECTORS = {
+    "education": SECTORS["education"] + r"|scholarships?|vocational|icds|dropouts?",
+    "health": SECTORS["health"] + r"|newborn|midwifery|kcr kit|amma vodi|laqshya|child death",
+    "agriculture": SECTORS["agriculture"] + r"|crop|irrigation|fertilisers?|mechanisation",
+}
+
+
 def description_sector(text):
-    return entity(text, {
-        "education": SECTORS["education"] + r"|scholarships?|vocational|icds|dropouts?",
-        "health": SECTORS["health"] + r"|newborn|midwifery|kcr kit|amma vodi|laqshya|child death",
-        "agriculture": SECTORS["agriculture"] + r"|crop|irrigation|fertilisers?|mechanisation",
-    })
+    return entity(text, DESCRIPTION_SECTORS)
+
+
+def discovery_allowed(text):
+    """Shared exclusions for local and model-assisted cross-edition search."""
+    return not (PUBLICATION.search(text) or asks_for_delivery(text) or re.search(
+        r"\d|[₹%]|\b(did|when|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
+        r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
+        r"introduced|launched|latest|current\w*|now|today|targets?|districts?|"
+        r"fiscal|fy|years?|audit|listing|expenditure|allocat\w*|funding|"
+        r"proved|worked|working|results?|outcomes?|success\w*|reduced|improved)\b", text))
 
 
 def discovery_plan(question):
     """Only undated requests for descriptions may search across sources."""
     text = normalize(question)
-    if PUBLICATION.search(text) or re.search(r"\d", text) or asks_for_delivery(text):
-        return None
-    if re.search(r"\b(did|when|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
-                 r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
-                 r"introduced|launched|latest|currently|now|today|targets?)\b", text):
+    if not discovery_allowed(text):
         return None
     if not re.search(r"\b(initiatives?|programmes?|schemes?|policies|measures?|"
                      r"addressing|doing|describ\w*|tell me about)\b", text):

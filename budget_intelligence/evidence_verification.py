@@ -10,7 +10,9 @@ Descriptions of intended objectives, kit contents, eligible groups and planned a
 are valid. Never infer actual delivery, expenditure, causal impact, dates or quantities.
 A listing establishes presence only. Context identifies the document, never use it alone.
 Return the zero-based candidate and the smallest sufficient sentence indices in source
-order, preserving qualifiers and negations. If unsupported return candidate -1 and
+order, preserving qualifiers and negations. Reject missing geographic or population qualifiers, unrelated
+programmes, and partial matches that answer only a broader question.
+For any unsupported request return candidate -1 and
 sentences []. Never return prose."""
 SCHEMA = {"type": "object", "properties": {
     "candidate": {"type": "integer"},

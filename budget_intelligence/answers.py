@@ -168,8 +168,14 @@ class Assistant:
         return self.index.candidates(scope, scores)
 
     def planned_answer(self, question, *, gemini=False, verify_evidence=False):
-        if publication_plan(question) or discovery_plan(question):
+        if publication_plan(question):
             return self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
+        if discovery_plan(question):
+            local = self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
+            # Never retry a verifier refusal. Only broaden an empty lexical match
+            # when both question planning and passage sharing are authorized.
+            if not verify_evidence or local.get("verification_status") != "no_candidates":
+                return local
         from .query_planner import create_query_plan
         status, query, diagnostics = create_query_plan(question)
         fallback = status in {"missing_key", "invalid_model", "request_failed"} or status.startswith("http_")
@@ -190,6 +196,9 @@ class Assistant:
         if query.intent == "clarify":
             return dict(route="clarify", missing_fields=query.missing_fields, citations=[],
                         answer=" ".join(QUESTIONS[field] for field in query.missing_fields))
+        if query.intent == "discovery":
+            scope = Plan("retrieve", query.state, query.sector, kind="description", basis="discovery")
+            return self.narrative(question, scope, gemini, verify_evidence, topic=query.topic)
         if query.intent == "narrative":
             scope = Plan("retrieve", query.state, query.sector, query.year, query.kind)
             return self.narrative(question, scope, gemini, verify_evidence)
@@ -220,21 +229,21 @@ class Assistant:
             return abstain("No supported single scope or evidence type for this request.")
         return self.narrative(question, scope, use_gemini, verify_evidence)
 
-    def narrative(self, question, scope, use_gemini, verify_evidence=False):
-        hits = [r for r in self.search(question, scope) if eligible(r, scope)]
+    def narrative(self, question, scope, use_gemini, verify_evidence=False, *, topic=None):
+        # The model phrase affects ranking only. Support always uses the user's words.
+        search_text = f"{question} {topic}" if topic else question
+        hits = [r for r in self.search(search_text, scope) if eligible(r, scope)]
         discovery = scope.basis == "discovery"
-        if discovery:
-            hits = [r for r in hits if discovery_supported(question, r)]
-        hits = hits[:3]
+        local_hits = ([r for r in hits if discovery_supported(question, r)] if discovery else hits)[:3]
         row = None
         if verify_evidence:
             from .evidence_verification import verify
-            status, row, extract = verify(question, scope, hits)
+            status, row, extract = verify(question, scope, hits[:3] if topic else local_hits)
             if status in {"blocked", "unsupported", "no_candidates"}:
                 return dict(abstain("No verified extract is available for this request."),
                             verification_status=status)
         if row is None:
-            row = next((hit for hit in hits if discovery or supported(question, hit)), None)
+            row = next((hit for hit in local_hits if discovery or supported(question, hit)), None)
         if row is None:
             refusal = abstain("The approved passages do not establish the requested detail.")
             if verify_evidence:

@@ -83,8 +83,19 @@ and retry. This bounds delay but cannot resolve exhausted daily quotas.
 For undated initiative questions, [discovery_plan](retrieval.py) requires
 one state and a recognizable topic. Search spans the enabled corpus while
 retaining state, sector and description filters. [discovery_supported](answers.py)
-checks topic words against the passage before optional model selection.
+checks topic words against the passage for local answers.
 The response cites one source. Explicit editions retain their own filters.
+
+For unfamiliar paraphrases enable both query planning and evidence
+verification. [Query planning](query_planner.py) can propose a sector and
+short search phrase for one explicit state without a date. The phrase
+affects ranking only. Verification sends the original question and up to
+three eligible passages to Gemini. A valid selection returns source sentences
+and the local citation. An explicit refusal ends the request. If verification
+fails, only a locally supported passage can be returned. Planning alone
+sends only the question and cannot authorize a semantic match by itself.
+The verifier can misread qualifiers. Inspect the source before relying on it.
+See [controlled tests](../tests/test_semantic_discovery.py).
 
 For example, with `BUDGET_PUBLICATIONS=1`, ask "What initiatives has
 Telangana described for reducing infant mortality?" The 2023 Outlook
