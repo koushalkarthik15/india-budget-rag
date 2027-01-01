@@ -186,6 +186,34 @@ attribute the gain to either component individually. The local report is
 
 ## Interpretation
 
+### Undated policy discovery
+
+Run `python -B -m evaluation.discovery_evaluation` with the expanded
+snapshot and local Chroma. Add `--live` to repeat with Gemini planning and
+verification. This can send 18 questions and up to three eligible passages
+per verification to Google, with one possible planner retry per question.
+Charges may apply. Save the JSON lines locally. The runner reports scores
+without enforcing a pass threshold. [Cases](discovery_cases.csv) specify
+acceptable sources and answer anchors before search. Review extracts manually.
+
+On first use, offline passed 1/12 answerable and 6/6 refusal cases. Live
+passed 1/12 and 5/6. Both found the farm mechanisation objective. Ten
+answerable discovery plans lacked a topic and one child-death review
+question was classified as unsupported. The scholarship spending request
+got a clarification despite unavailable scheme-level facts. No incorrect
+amount was returned. Two live refusals were invalid plans. One HTTP 429
+retry recovered. The run made 18 planner calls and one verifier call.
+
+A separate diagnostic supplied the expected state and sector, searched
+description passages across editions with the original question alone,
+and found the expected source in the first three for 11/12 questions.
+The equipment access paraphrase ranked fourth. This isolates ranking
+under known scope and does not establish answer quality. The initial
+local log is `docs/discovery-live.jsonl`. Treat subsequent runs on this
+set as development checks.
+
+### Earlier benchmarks
+
 The original 33 development questions and freeze manifest are local.
 The [challenge set](retrieval_challenge.csv) adds 12 paraphrases and
 12 unsupported requests. Its failures informed the support rules, so

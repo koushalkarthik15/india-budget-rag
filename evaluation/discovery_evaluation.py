@@ -1,0 +1,58 @@
+"""Paired offline and opt-in live checks for undated policy discovery."""
+import argparse
+import csv
+import json
+from collections import Counter
+from pathlib import Path
+from time import perf_counter
+
+from budget_intelligence.answers import Assistant
+from budget_intelligence.editions import SNAPSHOT, load
+from .narrative_evaluation import citation_matches
+
+
+def matches(result, targets, anchor):
+    if not targets:
+        return result["route"] == "abstain" and not result["citations"]
+    return result["route"] == "retrieve" and any(
+        citation_matches(result, row)
+        and result["citations"][0].get("edition") == row["edition"]
+        and result["citations"][0].get("claim_period") is None
+        and result["answer"] in row["text"]
+        and anchor.casefold() in result["answer"].casefold()
+        for row in targets)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="Send questions and eligible passages to Gemini")
+    args = parser.parse_args()
+    with Path(__file__).with_name("discovery_cases.csv").open(encoding="utf-8", newline="") as f:
+        cases = list(csv.DictReader(f))
+    index = load()
+    if not cases or len({c["question"] for c in cases}) != len(cases):
+        raise ValueError("Empty or duplicate cases")
+    for case in cases:
+        targets = [index.rows[key] for key in case["aliases"].split("|") if key]
+        anchor = case["anchor"].casefold()
+        if bool(targets) != bool(anchor) or any(anchor not in r["text"].casefold() for r in targets):
+            raise ValueError(case["question"])
+        case["targets"] = targets
+    app = Assistant("chroma", expanded=True)
+    for mode in (["offline", "live"] if args.live else ["offline"]):
+        counts = Counter()
+        for case in cases:
+            q = case["question"]
+            start = perf_counter()
+            result = app.planned_answer(q, verify_evidence=True) if mode == "live" else app.answer(q)
+            passed = matches(result, case["targets"], case["anchor"])
+            group = "positive" if case["targets"] else "negative"
+            counts[group] += 1
+            counts[group + "_passed"] += int(passed)
+            print(json.dumps(dict(mode=mode, question=q, expected=case["aliases"], passed=passed,
+                                  seconds=round(perf_counter()-start, 3), result=result)), flush=True)
+        print(json.dumps(dict(mode=mode, snapshot=SNAPSHOT, counts=counts)), flush=True)
+
+
+if __name__ == "__main__":
+    main()
