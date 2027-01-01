@@ -88,7 +88,7 @@ function Sources({ items = [] }) {
               : c.alias
                 ? c.state +
                   " · " +
-                  c.document_fy +
+                  (c.title || c.document_fy) +
                   " · PDF p. " +
                   c.physical_page
                 : c.id + " · " + c.publication + " · p. " + c.page}

@@ -80,6 +80,20 @@ and retry. This bounds delay but cannot resolve exhausted daily quotas.
 
 ### Follow-ups and evidence boundaries
 
+For undated initiative questions, [discovery_plan](retrieval.py) requires
+one state and a recognizable topic. Search spans the enabled corpus while
+retaining state, sector and description filters. [discovery_supported](answers.py)
+checks topic words against the passage before optional model selection.
+The response cites one source. Explicit editions retain their own filters.
+
+For example, with `BUDGET_PUBLICATIONS=1`, ask "What initiatives has
+Telangana described for reducing infant mortality?" The 2023 Outlook
+describes an aim of KCR Kit on physical page 167. This does not establish
+its effectiveness. After an infant mortality observation, the short
+follow-up "What initiatives has the government introduced to address this?"
+uses the state and topic without treating the observation year as an
+edition. See [discovery tests](../tests/test_discovery.py).
+
 Only the client holds scope. The API validates state, year, sector, stage
 or metric and re-reads evidence on each lookup. Recognized fragments
 replace one field. Full questions route independently. Comparisons,

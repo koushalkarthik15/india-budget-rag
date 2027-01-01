@@ -11,6 +11,13 @@ import requests
 
 MAX_BYTES = 200 * 1024**2
 
+# Exact Finance Department links published at https://apfinance.gov.in/socio.html
+AP_SURVEYS = (
+    "https://d1iqs11s118g8j.cloudfront.net/uploads/index-docs/Socio_Economic_Survey_2021-22.pdf",
+    "https://d1iqs11s118g8j.cloudfront.net/uploads/index-docs/Socio-Economic-Survey-2022-23.pdf",
+    "https://d1iqs11s118g8j.cloudfront.net/uploads/index-docs/Socio_Economic_Survey_2023-24.pdf",
+)
+
 
 def digest(path):
     with path.open("rb") as f:
@@ -22,6 +29,8 @@ def redact(text):
 
 
 def check_url(url, origin=""):
+    if url in AP_SURVEYS and origin in ("", url):
+        return
     u = urlsplit(url)
     if re.fullmatch(
         r"https://sansad\.in/getFile/(?:lsapps/)?loksabhaquestions/annex/"

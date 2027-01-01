@@ -146,6 +146,9 @@ def answer(question):
                      "revised estimate": "RE"}.get(match[1], "actual")
             return lookup(financial_facts(), (scope.state, scope.year, scope.sector, stage))
     if scope.route == "indicator":
+        if re.fullmatch(rf"(?:what (?:was|is) (?:the )?)?(?:imr|infant mortality(?: rate)?) "
+                        rf"in {state} in (?:calendar year )?{period}", text):
+            return lookup(indicators(), (scope.state, "infant_mortality", "calendar", scope.year))
         for term, metric, kind in (("secondary dropout", "secondary_dropout", "school"),
                                    ("rice yield", "rice_yield", "crop"),
                                    ("(?:imr|infant mortality)", "infant_mortality", "calendar")):

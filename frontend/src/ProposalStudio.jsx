@@ -68,7 +68,9 @@ export default function ProposalStudio({ state, sector, initialPeriod, allowed, 
   }
 
   if (!evidence) return error ? <p role="alert">{error}</p> : <p role="status">Loading planning evidence…</p>;
-  const { observations, actuals, policy } = evidence;
+  const { observations, actuals, historical_policy: historical } = evidence;
+  const publication = evidence.publication_policy;
+  const policy = evidence.policy || historical || publication;
   const kind = observations[0].period_type;
   const unit = observations[0].unit.replaceAll("_", " ").replace("1000", "1,000");
   const selected = observations.find((row) => row.period === baseline);
@@ -83,11 +85,15 @@ export default function ProposalStudio({ state, sector, initialPeriod, allowed, 
         </div>
         <p className="planner-note">{evidence.interpretation}</p>
         <details>
-          <summary>Policy background · FY {evidence.document_fy} · {policy ? "View passage" : "No matching passage"}</summary>
+          <summary>{publication ? publication.title :
+            (historical ? "Historical background" : "Policy background") + " · FY " + (policy?.document_fy || evidence.document_fy)}
+            {" · "}{evidence.policy_relevance || "No matching passage"}</summary>
           {policy ? <>
+            {publication && <p className="planner-note">The year identifies the publication. It does not establish when activities took place or verify results.</p>}
+            {historical && <p className="planner-note">This earlier document does not establish current policy or programme delivery.</p>}
             <p>{policy.text}</p>
             <Sources items={[policy]} />
-          </> : <p>No verified passage matched the planning topic for this year. Proposed actions use general guidance.</p>}
+          </> : <p>No verified passage matched the planning topic across the available years. Proposed actions use general guidance.</p>}
         </details>
       </section>
       <form onSubmit={draft} onChange={() => { setError(""); setProposal(null); }}>

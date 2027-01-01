@@ -1,12 +1,17 @@
 # Indian Budget Evidence for RAG and OKRs
 
+The [Budget Atlas definition of success](PRODUCT_GOAL.md) describes the
+conversation users should be able to complete, from spending trends to a
+proposed OKR.
+
 A Python 3.12 pipeline for answering three different questions: what did a
 state budget, what did it report doing, and how did an indicator change?
 The pipeline keeps those answers separate so a policy promise cannot be
 mistaken for spending or a measured outcome.
 
 **Scope:** Andhra Pradesh and Telangana, FY 2021-22 through 2023-24.
-Education, health and agriculture. Acquisition is frozen. The evidence layer
+Education, health and agriculture. Approved evidence stays frozen while
+targeted narrative acquisition runs in separate staging. The evidence layer
 is built. The cited-answer prototype supports offline retrieval, structured
 lookups, optional Gemini sentence selection and proposed OKRs.
 
@@ -103,8 +108,10 @@ separately. The budget overview and comparison views also open the studio.
 
 Review actual spending and outcomes on their own reporting calendars.
 Expand any period for citations. Policy background uses a matching
-latest-year sector passage when available, which can differ from the
-original answer. Missing background does not establish that a policy
+topic passage from the newest matching edition, falling back to related
+sector context. Older passages are labelled historical and kept separate
+from latest-year evidence. This can differ from the original answer.
+Missing background does not establish that a policy
 was absent. Choose a future period and planning focus. Leaving the
 relative improvement blank keeps the numeric target open. Every draft
 is a proposal requiring review. Changing inputs clears the draft.
@@ -276,9 +283,89 @@ median search times were 0.16 ms for FAISS, 5.10 ms for Chroma and
 Chroma passed 33 development and 24 challenge answer checks offline.
 Chroma provides persistent storage while FAISS remains a faster comparison.
 
+## Stage additional narrative sources
+
+From the repository root, preview the six official survey and outlook
+URLs, then download into the ignored review directory. No API key is needed.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m acquisition.narrative_sources
+& .\.venv\Scripts\python.exe -B -m acquisition.narrative_sources --download
+```
+
+The [source collector](acquisition/narrative_sources.py) uses the
+[Telangana publications index](https://des.telangana.gov.in/publications/)
+and [AP Finance survey index](https://apfinance.gov.in/socio.html).
+Rerun the download command to retry failed transfers. Successful PDF
+downloads are cached by SHA-256. Exit 1 indicates an incomplete run.
+For hash mismatches, investigate the staged file before retrying.
+
+Review `data/acquisition/narrative-review/candidates.jsonl` alongside
+the PDFs and source metadata. This machine-generated queue is replaced
+on rerun. Store reviewer decisions separately. English native-text matches
+are page leads only. Check the cover, physical and printed pages, relevant
+population, claim period and wording before approving any passage.
+The [page checks](acquisition/text_quality.py) flag missing Unicode mappings,
+control characters, private-use text, CID placeholders, common mojibake,
+repeated glyphs, fragmented words, sparse pages and possible scans or blanks.
+Inspect `extraction-review.jsonl` in the staging directory even if no keywords
+matched. Sparse native text can still produce flagged leads. Unreadable text
+is withheld by default. Thresholds are heuristics and can miss plausible
+but incorrect text, mixed reading order and missing columns.
+
+To rebuild offline, run the first command below. The second is a slower
+alternative with local English OCR for flagged nonblank pages. Both
+replace generated queues. OCR output remains a locator for visual review,
+never a citation. No trained data is downloaded.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m acquisition.narrative_sources --cached-only
+& .\.venv\Scripts\python.exe -B -m acquisition.narrative_sources --cached-only --tessdata .\data\phase4\tessdata
+```
+
+A publication dated 2024 may describe FY 2023-24. Never infer the claim
+period from the filename. Exclude out-of-scope claims and monetary tables.
+The staging queue is never loaded by the application.
+
+## Optional reviewed publication corpus
+
+The default remains 24 passages and 22 search entries. The opt-in snapshot
+adds 16 description-only citations from five editions and 15 search entries.
+Two surveys share a crop insurance excerpt. Search includes reviewed headings,
+while quotes come from the excerpt alone. The source ledger, local PDFs and
+generated snapshot are local prerequisites and are excluded from Git.
+
+From the repository root, with the cached sources and embedding model available,
+build once and enable the snapshot for a new API process.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -B -m scraper.publication_corpus
+if ($LASTEXITCODE) { throw 'Publication build failed' }
+& $py -B -m budget_intelligence.answers --expanded "What did the Telangana 2023 Outlook say about KCR Kit?"
+$env:BUDGET_PUBLICATIONS = '1'
+& $py -B -m uvicorn budget_intelligence.api:app --host 127.0.0.1 --port 8000
+```
+
+Set the variable to `0` and restart to revert. Check `publications_enabled`
+at `/api/health`. The snapshot digest is pinned in
+[editions.py](budget_intelligence/editions.py). Review changes to the
+[allowlist](scraper/publication_corpus.py) and rerun the
+[comparison](evaluation/README.md) before adopting another digest.
+
+Ask for Telangana Outlook 2022 or 2023, or AP Survey 2021-22 through 2023-24.
+The edition must sit beside the title. A year identifying a source establishes
+no activity period. These descriptions are excluded from fiscal answers and
+the FY coverage grid. Telangana planning may use a topical Outlook excerpt
+after exhausting direct budget matches, before using related background.
+Proposals retain independently validated baselines and require human review.
+The 2024 Outlook, a numerical target and a disputed column boundary remain
+outside this release.
+
 ## Optional Gemini query planning
 
-Set GEMINI_API_KEY in the local .env. Planning sends the entire question
+Set GEMINI_API_KEY in the local .env. Named Outlook and Survey questions
+use local routing. For other questions planning sends the entire question
 to Google before routing, including unsupported and financial requests.
 Only use it with questions suitable for sharing. The API requires the
 server permission above and an explicit `gemini_planner` flag on each request.

@@ -4,7 +4,8 @@ import json
 import re
 
 from . import analytics
-from .retrieval import CONTRACT, LexicalIndex, Plan, eligible, normalize, plan, tokens
+from .retrieval import (CONTRACT, LexicalIndex, Plan, discovery_plan, eligible, normalize,
+                        plan, publication_plan, tokens)
 
 REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 DEFAULT_METHOD = "chroma"
@@ -32,12 +33,37 @@ RELATED = {
 }
 
 
+def discovery_supported(question, row):
+    """Require topic words in the passage itself before optional sentence selection."""
+    from .evidence_verification import permitted
+    if not permitted(question, row):
+        return False
+    text = normalize(question).replace("’s", "").replace("'s", "")
+    text = re.sub(r"\bimr\b", "infant mortality", text)
+    text = re.sub(r"\b(reducing|lowering|cutting|lower|cut)\b", "reduce", text)
+    terms = set(tokens(text)) - set("""
+        tg has have are doing initiative programme scheme policies measure government
+        addressing address tackle tackling describe described tell me support
+    """.split())
+    evidence = set(tokens(row["text"]))
+    if "dropout" in terms:
+        terms.discard("school")
+    if "reduce" in terms:
+        if not evidence.intersection({"reduce", "lower", "reduction", "reducing"}):
+            return False
+        terms.remove("reduce")
+    return bool(terms) and terms <= evidence
+
+
 def supported(question, row):
     """Conservative vocabulary check, never a proof of entailment."""
     from .evidence_verification import permitted
     if not permitted(question, row):
         return False
     text = normalize(question)
+    if row.get("edition"):
+        text = re.sub(r"\b(?:socio[ -]economic )?(?:outlook|survey)\b", "", text)
+        text = text.replace(row["edition"], "")
     text = re.sub(r"\b(?:were|was) to receive\b", "intended", text)
     if re.search(r"\b(how many|how much|when|why did .*achieve|cost|paid|rupees|percent|"
                  r"million|lakh|beneficiaries|causal|effect|success|completed|current|today)\b|[\u20b9%]", text):
@@ -94,18 +120,23 @@ def format_record(row, route):
 
 
 class Assistant:
-    def __init__(self, method=DEFAULT_METHOD, *, gemini=False):
+    def __init__(self, method=DEFAULT_METHOD, *, gemini=False, expanded=False):
         if method not in METHODS:
             raise ValueError("Unknown retrieval method")
         self.gemini = gemini
         self.method = method
+        self.expanded = expanded
         self.index = None
         self.dense = None
 
     def search(self, question, scope):
         if self.index is None:
-            lock = json.loads((CONTRACT / "freeze.json").read_text(encoding="utf-8"))
-            self.index = LexicalIndex.frozen(lock)
+            if self.expanded:
+                from .editions import load
+                self.index = load()
+            else:
+                lock = json.loads((CONTRACT / "freeze.json").read_text(encoding="utf-8"))
+                self.index = LexicalIndex.frozen(lock)
         if self.method == "bm25":
             scores = self.index.scores(question)
             # Only expand empty lexical searches. Check the original question
@@ -120,7 +151,11 @@ class Assistant:
                 encoder, revision = local_encoder(REVISION)
                 if self.method == "chroma":
                     from .chroma import ChromaIndex
-                    self.dense = ChromaIndex(self.index, encoder, revision)
+                    if self.expanded:
+                        from .editions import VECTOR_STORE
+                        self.dense = ChromaIndex(self.index, encoder, revision, path=VECTOR_STORE)
+                    else:
+                        self.dense = ChromaIndex(self.index, encoder, revision)
                 else:
                     self.dense = SemanticIndex(self.index, encoder)
             if self.method == "chroma":
@@ -133,6 +168,8 @@ class Assistant:
         return self.index.candidates(scope, scores)
 
     def planned_answer(self, question, *, gemini=False, verify_evidence=False):
+        if publication_plan(question) or discovery_plan(question):
+            return self.answer(question, gemini=gemini, verify_evidence=verify_evidence)
         from .query_planner import create_query_plan
         status, query, diagnostics = create_query_plan(question)
         fallback = status in {"missing_key", "invalid_model", "request_failed"} or status.startswith("http_")
@@ -184,7 +221,11 @@ class Assistant:
         return self.narrative(question, scope, use_gemini, verify_evidence)
 
     def narrative(self, question, scope, use_gemini, verify_evidence=False):
-        hits = [r for r in self.search(question, scope) if eligible(r, scope)][:3]
+        hits = [r for r in self.search(question, scope) if eligible(r, scope)]
+        discovery = scope.basis == "discovery"
+        if discovery:
+            hits = [r for r in hits if discovery_supported(question, r)]
+        hits = hits[:3]
         row = None
         if verify_evidence:
             from .evidence_verification import verify
@@ -193,7 +234,7 @@ class Assistant:
                 return dict(abstain("No verified extract is available for this request."),
                             verification_status=status)
         if row is None:
-            row = next((hit for hit in hits if supported(question, hit)), None)
+            row = next((hit for hit in hits if discovery or supported(question, hit)), None)
         if row is None:
             refusal = abstain("The approved passages do not establish the requested detail.")
             if verify_evidence:
@@ -211,6 +252,11 @@ class Assistant:
         result = dict(route="retrieve", label=label, context=row["context"], answer=row["text"],
                       planning_scopes=[dict(state=row["state"], sector=row["sector"])],
                       citations=[citation], limitation="Documentary evidence only. Delivery and achievement are unverified.")
+        if row.get("edition"):
+            citation.update({k: row[k] for k in ("title", "edition", "publication_year", "claim_period")})
+            result["label"] = row["title"]
+            result["limitation"] = ("The edition identifies the source only. No in-scope activity period, "
+                                    "delivery or achievement is established.")
         if verify_evidence:
             result["verification_status"] = status
             if extract:
@@ -238,8 +284,9 @@ def main():
                            help="Share the question and up to three passages with Gemini")
     selection.add_argument("--gemini", action="store_true",
                         help="Send supported narrative questions and passage content to Gemini")
+    parser.add_argument("--expanded", action="store_true", help="Use the reviewed publication snapshot")
     args = parser.parse_args()
-    assistant = Assistant(args.method, gemini=args.gemini)
+    assistant = Assistant(args.method, gemini=args.gemini, expanded=args.expanded)
     for question in args.questions:
         ask = assistant.planned_answer if args.gemini_planner else assistant.answer
         result = ask(question, gemini=args.gemini, verify_evidence=args.verify_evidence)

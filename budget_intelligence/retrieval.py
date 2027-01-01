@@ -49,6 +49,7 @@ class Plan:
     sector: str = ""
     year: str = ""
     kind: str = ""
+    basis: str = "fy"
 
 
 STATES = {"AP": r"ap|andhra pradesh", "TS": r"ts|tg|telangana"}
@@ -64,7 +65,65 @@ def entity(text, patterns):
     return hits[0] if len(hits) == 1 else ""
 
 
+PUBLICATION = re.compile(r"\b(?:socio[ -]economic )?(outlook|survey)\b")
+
+
+def description_sector(text):
+    return entity(text, {
+        "education": SECTORS["education"] + r"|scholarships?|vocational|icds|dropouts?",
+        "health": SECTORS["health"] + r"|newborn|midwifery|kcr kit|amma vodi|laqshya|child death",
+        "agriculture": SECTORS["agriculture"] + r"|crop|irrigation|fertilisers?|mechanisation",
+    })
+
+
+def discovery_plan(question):
+    """Only undated requests for descriptions may search across sources."""
+    text = normalize(question)
+    if PUBLICATION.search(text) or re.search(r"\d", text) or asks_for_delivery(text):
+        return None
+    if re.search(r"\b(did|when|why|actuals?|budget|spend\w*|spent|cost\w*|amount|"
+                 r"how much|how many|impact|effective\w*|caus\w*|achiev\w*|"
+                 r"introduced|launched|latest|currently|now|today|targets?)\b", text):
+        return None
+    if not re.search(r"\b(initiatives?|programmes?|schemes?|policies|measures?|"
+                     r"addressing|doing|describ\w*|tell me about)\b", text):
+        return None
+    state, sector = entity(text, STATES), description_sector(text)
+    if state and sector:
+        return Plan("retrieve", state, sector, kind="description", basis="discovery")
+    return None
+
+
+def publication_plan(question):
+    text = normalize(question)
+    families = PUBLICATION.findall(text)
+    if not families:
+        return None
+    years = re.findall(r"\b20\d\d(?:[-\u2013/]\d{2,4})?\b", text)
+    if (len(families) != 1 or len(years) != 1 or asks_for_delivery(text) or re.search(
+            r"\b(fy|fiscal|financial year|budget|actuals?|spend|spending|spent|cost|expenditure|"
+            r"how much|how many|amount|crore|lakh|rupees|paid|"
+            r"allocation|achiev\w*|caus\w*|impact|targets?|delivered|implemented|opened)\b", text)):
+        return Plan("abstain")
+    family = families[0]
+    title = PUBLICATION.search(text)
+    if not (text[:title.start()].rstrip().endswith(years[0])
+            or text[title.end():].lstrip().startswith(years[0])):
+        return Plan("abstain")
+    year = years[0].replace("\u2013", "-").replace("/", "-")
+    state = entity(text, STATES)
+    allowed = {"outlook": ("TS", {"2022", "2023"}),
+               "survey": ("AP", {"2021-22", "2022-23", "2023-24"})}
+    if state != allowed[family][0] or year not in allowed[family][1]:
+        return Plan("abstain")
+    sector = description_sector(text)
+    return Plan("retrieve", state, sector, year, "description", family) if sector else Plan("abstain")
+
+
 def plan(question):
+    publication = publication_plan(question) or discovery_plan(question)
+    if publication:
+        return publication
     text = normalize(question)
     if re.search(r"\b(caus\w*|achiev\w*|targets?|opened|delivered|implemented|impact)\b", text):
         return Plan("abstain")
@@ -96,7 +155,16 @@ def plan(question):
 def eligible(row, scope):
     if scope.route != "retrieve":
         return False
-    if (row["state"], row["sector"], row["document_fy"]) != (scope.state, scope.sector, scope.year):
+    if (row["state"], row["sector"]) != (scope.state, scope.sector):
+        return False
+    if scope.basis == "discovery":
+        return (not scope.year and scope.kind == "description" and not row["listing_only"]
+                and row["role"] in {"policy", "programme"})
+    if scope.basis == "fy":
+        if row.get("edition") or row["document_fy"] != scope.year:
+            return False
+    elif (scope.basis not in {"survey", "outlook"} or row.get("family") != scope.basis
+          or row.get("edition") != scope.year):
         return False
     if row["listing_only"]:
         return scope.kind == "listing"

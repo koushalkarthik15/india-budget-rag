@@ -63,6 +63,16 @@ def resolve(question, previous, assistant):
     text = question_text(question).strip(" .?!")
     if previous is None:
         return incomplete_question(text)
+    if (previous.state and previous.year and previous.metric == "infant_mortality"
+            and re.fullmatch(r"(what|which) (initiatives|programmes|schemes) "
+                             r"(has the government (introduced|described) to address this|address this)", text)):
+        # Carry the topic, never reinterpret an observation year as an edition.
+        result = assistant.answer(f"What initiatives address infant mortality in {previous.state}?",
+                                  gemini=False)
+        if result["route"] == "retrieve":
+            result["limitation"] = ("This is a description, not evidence of introduction in "
+                                    f"{previous.year}. " + result["limitation"])
+        return result
     comparison = re.fullmatch(r"compare(?: that| it| this)? (?:with|to|against) (.+)", text)
     value = comparison[1] if comparison else re.sub(r"^(?:what about|how about|and|for|in) ", "", text)
     fields = previous.model_dump(exclude_none=True)

@@ -153,7 +153,7 @@ class ProposedOKR(BaseModel):
 class SharedAssistant(Assistant):
     """Serialize local model initialization and searches, never remote requests."""
     def __init__(self):
-        super().__init__()
+        super().__init__(expanded=os.getenv("BUDGET_PUBLICATIONS") == "1")
         self.lock = Lock()
 
     def search(self, question, scope):
@@ -200,7 +200,13 @@ def health():
               len(index.rows), len(index.keys))
     if counts != (54, 18, 24, 22):
         raise HTTPException(503, "Unexpected local evidence inventory.")
+    if assistant.expanded:
+        from .editions import load
+        index = load()
+        if (len(index.rows), len(index.keys)) != (40, 37):
+            raise HTTPException(503, "Unexpected publication inventory.")
     return dict(evidence="ready", backend=assistant.method, search_loaded=assistant.dense is not None,
+                publications_enabled=assistant.expanded,
                 gemini_allowed=os.getenv("BUDGET_ALLOW_GEMINI") == "1")
 
 

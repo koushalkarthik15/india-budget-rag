@@ -20,6 +20,8 @@ SCHEMA = {"type": "object", "properties": {
 
 def permitted(question, row):
     text = normalize(question)
+    if row.get("edition"):
+        text = text.replace("\u2013", "-").replace("/", "-").replace(row["edition"], "")
     if asks_for_delivery(text) and not (
         row["role"] == "audit" and re.search(r"\b(explanation|reason)s? did .* provide for\b", text)
     ):

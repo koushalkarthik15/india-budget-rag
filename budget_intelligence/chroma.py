@@ -19,15 +19,19 @@ def metadata(corpus):
         record = records.setdefault(row["canonical_alias"], common.copy())
         if any(record[key] != value for key, value in common.items()):
             raise ValueError("Conflicting metadata across citation aliases")
-        record["fy_" + row["document_fy"]] = True
+        period = (row["family"] + "_" + row["edition"] if row.get("edition")
+                  else "fy_" + row["document_fy"])
+        record[period] = True
     return [records[key] for key in corpus.keys]
 
 
 def scope_filter(scope):
     if scope.route != "retrieve":
         raise ValueError("Only narrative queries may enter Chroma")
-    return {"$and": [{"state": scope.state}, {"sector": scope.sector},
-                     {"kind": scope.kind}, {"fy_" + scope.year: True}]}
+    filters = [{"state": scope.state}, {"sector": scope.sector}, {"kind": scope.kind}]
+    if scope.basis != "discovery":
+        filters.append({scope.basis + "_" + scope.year: True})
+    return {"$and": filters}
 
 
 def persistent_client(path):

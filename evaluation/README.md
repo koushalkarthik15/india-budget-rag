@@ -1,9 +1,24 @@
 # Evaluation guide
 
+Use the [definition of success](../PRODUCT_GOAL.md) for end-to-end review.
+The runners below assess individual parts of that conversation.
+
 Choose a runner by the behavior under investigation. Run from the
 repository root with the [local prerequisites](../README.md) available.
 Each module prints a JSON report. Read the individual failures before
 accepting a change.
+
+### Publication comparison
+
+Run `python -B -m evaluation.publication_evaluation --method bm25` and
+repeat with `--method chroma` after building the local snapshot. Both must
+retain 33/33 development and 24/24 challenge results. The frozen control
+must abstain on all 24 publication requests. The expanded index must
+resolve all 16 named excerpts to the right page and source hash, and
+abstain on all eight unsupported requests. The runner fails on any mismatch.
+These cases were written against reviewed passages and used during development.
+They measure routing and citation selection, not generalization to unseen
+paraphrases, generated prose quality or verified programme results.
 
 | Question | Runner | Check |
 | --- | --- | --- |
